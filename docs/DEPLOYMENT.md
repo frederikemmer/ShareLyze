@@ -19,6 +19,8 @@ docker compose -f docker-compose.nas.yml up -d
 
 For a local image built from this checkout, substitute that image in the NAS Compose file or use the source-build Compose below. Follow the backup instructions in this document; for the NAS Compose include `-f docker-compose.nas.yml` in the Compose commands. No NAS or Zoraxy deployment has been tested yet.
 
+With the default source root, existing read-only directory mounts directly under `/share` (for example `/share/FE` and `/share/Mediathek`) are also discovered on Linux. Keep their container paths unchanged to preserve existing source IDs. Remove `SOURCES_JSON` from Compose and recreate the container after changing the configuration.
+
 ## Source build
 
 1. Copy `.env.example` to `.env`. Generate a random setup token, e.g. `openssl rand -hex 32`, and set it as `SETUP_TOKEN`. Set `PUBLIC_ORIGIN` to the exact external HTTPS origin, without a path. Keep `.env` private.

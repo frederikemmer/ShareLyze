@@ -1,5 +1,6 @@
 import { GeoIpService } from "./geoip";
 import { configureSources } from "./sources";
+import { legacyShareMounts } from "./mount-sources";
 import { dataLayout } from "./data-layout";
 import { runRetention, getRetention } from "./retention";
 import { PreviewCache } from "./previews";
@@ -47,8 +48,12 @@ async function maintenance() {
   catch (error) { console.error("ShareLyze maintenance failed", error); }
 }
 
-configureSources(db,resolve(process.env.SOURCES_ROOT || "/sources"),uploadRoot);
-if (process.env.SOURCES_JSON !== undefined) console.warn("SOURCES_JSON is obsolete and ignored; use mounts beneath SOURCES_ROOT (/sources).");
+const sourceRoot = resolve(process.env.SOURCES_ROOT || "/sources");
+const legacyMounts = process.platform === "linux" && sourceRoot === "/sources"
+  ? legacyShareMounts()
+  : [];
+configureSources(db, sourceRoot, uploadRoot, legacyMounts);
+if (process.env.SOURCES_JSON !== undefined) console.warn("SOURCES_JSON is obsolete and ignored; use mounts under /sources or /share.");
 
 const trustedProxies = (process.env.TRUSTED_PROXIES || "")
   .split(",")

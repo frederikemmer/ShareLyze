@@ -1276,7 +1276,7 @@ function App() {
                 const [link, share] = await Promise.all([post("/api/slugs/suggest", {}) as Promise<{slug:string}>, post("/api/slugs/suggest", {}) as Promise<{slug:string}>]);
                 if(!linkSlugEdited.current) setLinkSlug(link.slug); if(!shareSlugEdited.current) setSlug(share.slug);
               })} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:slugs")}/>
-              <SettingsSection title="Speicherquellen" help={<>Verzeichnisse in Docker Compose lesend unter <code>/sources/Name</code> einbinden. Nach einem Container-Neustart erscheinen sie hier als „Name“.</>}>
+              <SettingsSection title="Speicherquellen" help={<>Verzeichnisse in Docker Compose lesend unter <code>/sources/Name</code> oder <code>/share/Name</code> einbinden. Nach einem Container-Neustart erscheinen sie hier als „Name“.</>}>
                 <ul className="stat-list">
                   {sources.map((s) => (
                     <li key={s.id}>
