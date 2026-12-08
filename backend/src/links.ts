@@ -1,3 +1,4 @@
+import type Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 
 const reserved = new Set([
@@ -38,4 +39,9 @@ export function externalUrl(value: string): string {
     throw new Error("Invalid redirect URL");
   }
   return url.href;
+}
+
+export function slugConflict(db: Database.Database, slug: string) {
+  const link = db.prepare("SELECT deleted_at FROM links WHERE lower(slug)=lower(?)").get(slug) as {deleted_at: string | null} | undefined;
+  return { error: "Slug already exists", code: link?.deleted_at ? "SLUG_IN_TRASH" : "SLUG_TAKEN" };
 }

@@ -17,7 +17,7 @@ import {
   hashPassword,
   verifyPassword,
 } from "./auth";
-import { normalizeSlug } from "./links";
+import { normalizeSlug, slugConflict } from "./links";
 import { getSlugSettings, suggestSlug } from "./slug-settings";
 import {
   DirectoryLimitError,
@@ -340,7 +340,7 @@ export function sharesRouter(
         e instanceof Error &&
         e.message.includes("links.slug")
       ) {
-        res.status(409).json({ error: "Slug already exists" });
+        res.status(409).json(slugConflict(db, short));
         return;
       }
       throw e;
@@ -351,9 +351,9 @@ export function sharesRouter(
   router.delete("/api/shares/:id", admin, (req,res) => {
     db.transaction(() => {
       const timestamp = new Date().toISOString();
-      const changed = db.prepare("UPDATE shares SET deleted_at=?,active=0,password_hash=NULL,password_encrypted=NULL WHERE id=? AND deleted_at IS NULL").run(timestamp,req.params.id);
+      const changed = db.prepare("UPDATE shares SET deleted_at=? WHERE id=? AND deleted_at IS NULL").run(timestamp,req.params.id);
       if (!changed.changes) {res.sendStatus(404);return;}
-      db.prepare("UPDATE links SET active=0,deleted_at=? WHERE share_id=?").run(timestamp,req.params.id);
+      db.prepare("UPDATE links SET deleted_at=? WHERE share_id=?").run(timestamp,req.params.id);
       db.prepare("DELETE FROM share_grants WHERE share_id=?").run(req.params.id);
       db.prepare("DELETE FROM public_visits WHERE share_id=?").run(req.params.id);
       res.json({ok:true});
@@ -524,7 +524,7 @@ export function sharesRouter(
         e instanceof Error &&
         e.message.includes("links.slug")
       ) {
-        res.status(409).json({ error: "Slug already exists" });
+        res.status(409).json(slugConflict(db, normalized ?? ""));
         return;
       }
       throw e;

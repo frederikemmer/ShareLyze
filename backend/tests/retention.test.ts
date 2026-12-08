@@ -13,7 +13,7 @@ it("retains statistics and shared upload batches; only purges unreferenced priva
   try {
     for(const name of [a,b,c,"not-managed"]) {mkdirSync(join(root,name));writeFileSync(join(root,name,"keep.txt"),"original");utimesSync(join(root,name),old,old);}
     db.prepare("INSERT INTO sources(id,name,root) VALUES('sharelyze-uploads','Uploads',?)").run(root);
-    db.exec("INSERT INTO shares(id,title,created_at,deleted_at) VALUES('a','a','now','2020-01-01'),('b','b','now',NULL); INSERT INTO links(id,slug,share_id,created_at) VALUES('l','historic','a','now'); INSERT INTO events(link_id,share_id,type,created_at) VALUES('l','a','view','2020-01-01');");
+    db.exec("INSERT INTO shares(id,title,created_at,deleted_at) VALUES('a','a','now','2020-01-01'),('b','b','now',NULL); INSERT INTO links(id,slug,share_id,created_at,deleted_at) VALUES('l','historic','a','now','2020-01-01'); INSERT INTO events(link_id,share_id,type,created_at) VALUES('l','a','view','2020-01-01');");
     const insert=db.prepare("INSERT INTO share_items(id,share_id,source_id,relative_path,kind) VALUES(?,?,'sharelyze-uploads',?,'directory')");
     insert.run("a","a",a);insert.run("b","b",a);
     activeUploadBatches.set(c,1);
@@ -22,7 +22,8 @@ it("retains statistics and shared upload batches; only purges unreferenced priva
     expect(existsSync(join(root,b))).toBe(false);
     expect(existsSync(join(root,c))).toBe(true);
     expect(existsSync(join(root,"not-managed"))).toBe(true);
-    expect(db.prepare("SELECT link_id,share_id FROM events").get()).toEqual({link_id:"l",share_id:"a"});
+    expect(db.prepare("SELECT link_id,share_id FROM events").get()).toEqual({link_id:null,share_id:null});
+    expect(db.prepare("SELECT id FROM links WHERE id='l'").get()).toBeUndefined();;
     expect(getRetention(db).analyticsDays).toBeNull();
     db.prepare("UPDATE shares SET deleted_at='2020-01-01' WHERE id='b'").run();
     runRetention(db,root);

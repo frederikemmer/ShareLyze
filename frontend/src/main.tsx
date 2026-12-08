@@ -1,3 +1,4 @@
+import { TrashSettings } from "./TrashSettings";
 import { DeleteIcon } from "./DeleteIcon";
 import { PublicUpload } from "./PublicUpload";
 import { startPublicTelemetry,publicCampaignQuery,reportPublicResourceError,withPublicVisit } from "./public-telemetry";
@@ -178,7 +179,7 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     let code: unknown;
-    if (response.status === 403) {
+    if (response.status === 403 || response.status === 409) {
       try {
         code = (await response.json()).code;
       } catch {
@@ -186,7 +187,11 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
       }
     }
     throw new Error(
-      code === "INVALID_SETUP_TOKEN"
+      code === "SLUG_IN_TRASH"
+        ? "Dieser Kurzname liegt im Papierkorb. Stelle den Eintrag unter Einstellungen → Papierkorb wieder her oder lösche ihn endgültig, um den Namen neu zu vergeben."
+        : code === "SLUG_TAKEN"
+          ? "Dieser Kurzname ist bereits vergeben. Wähle einen anderen Namen."
+          : code === "INVALID_SETUP_TOKEN"
         ? "Der Einrichtungsschlüssel ist ungültig. Verwende den Schlüssel des aktuellen Starts oder aus der SETUP_TOKEN-Konfiguration."
         : response.status === 501 && path === "/api/uploads"
           ? "Uploads sind mit dem lokal gestarteten macOS-Backend noch nicht verfügbar. Verwende ein Linux-Backend."
@@ -965,7 +970,7 @@ function App() {
                       onError={setError}
                       onClose={() => setEditingShare(null)}
                       onDelete={() => {
-                        if (!window.confirm(`Freigabe /${s.slug} löschen? Der Zugriff endet sofort. Eigene Uploads werden nach der Aufbewahrungsfrist bereinigt, wenn sie nicht mehr verwendet werden. Statistiken bleiben erhalten.`)) return;
+                        if (!window.confirm(`Freigabe /${s.slug} in den Papierkorb verschieben? Der Zugriff endet sofort.`)) return;
                         void run(async () => { await api(`/api/shares/${s.id}`, {method:"DELETE"}); setEditingShare(null); await refresh(); });
                       }}
                       onSave={async (payload) => {
@@ -1072,7 +1077,7 @@ function App() {
                         <div className="link-editor-actions">
                           <LinkOptions dateTimeSettings={dateTimeSettings} expiresAt={editLinkExpiry} password={editLinkPassword || ""} passwordSaved={editLinkPassword === undefined && !!l.has_password} onExpiry={setEditLinkExpiry} onPassword={setEditLinkPassword}/>
                           <button type="button" className="share-action delete-action" aria-label={`Kurzlink /${l.slug} löschen`} title="Kurzlink löschen" onClick={() => {
-                            if (!window.confirm(`Kurzlink /${l.slug} löschen? Die Statistik bleibt erhalten.`)) return;
+                            if (!window.confirm(`Kurzlink /${l.slug} in den Papierkorb verschieben? Der Zugriff endet sofort.`)) return;
                             void run(async () => { await api(`/api/links/${l.id}`, {method:"DELETE"}); setEditingLink(null); await refresh(); setNotice("Kurzlink gelöscht.", `link:${l.id}`); });
                           }}><DeleteIcon/></button>
                           <button type="submit" className="share-action" aria-label="Änderungen speichern" title="Änderungen speichern"><Save className="save-icon" size={16} aria-hidden="true"/></button>
@@ -1289,6 +1294,7 @@ function App() {
               </SettingsSection>
               <TrustedProxySettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:proxies")}/>
               <StorageSettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:storage")}/>
+              <TrashSettings request={api} dateTimeSettings={dateTimeSettings} onChanged={refresh} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:trash")}/>
               <RegionTimeSettings value={dateTimeSettings} onChange={setDateTimeSettings} notify={(message,error)=>error ? setError(message) : setNotice(message,"settings:datetime")}/>
               <SlugDefaults onSaved={() => void run(async () => {
                 const [link, share] = await Promise.all([post("/api/slugs/suggest", {}) as Promise<{slug:string}>, post("/api/slugs/suggest", {}) as Promise<{slug:string}>]);

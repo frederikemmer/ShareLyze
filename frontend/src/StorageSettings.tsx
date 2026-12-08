@@ -32,14 +32,14 @@ export function StorageSettings({notify}: {notify:(message:string,error?:boolean
   return <>
     <UploadSettings notify={notify}/>
     <GeoIpSettings/>
-    <SettingsSection title="Aufbewahrung" help="Gelöschte Freigaben sind sofort gesperrt. Nach der Frist werden nur eigene Uploads ohne weitere Freigabezuordnung bereinigt. Historische Statistikzuordnungen und Kurznamen bleiben erhalten.">
+    <SettingsSection title="Aufbewahrung" help="Die Fristen gelten für Statistiken, ungenutzte Uploads und Vorschauen. Die Frist für gelöschte Links steht im Papierkorb.">
     {settings && <form onSubmit={event => {
       event.preventDefault();setBusy(true);
-      void call("/api/settings/retention","PUT",settings).then(value => {setSettings(value);notify("Aufbewahrung gespeichert.");}).catch(error => notify(error.message,true)).finally(() => setBusy(false));
+      void call("/api/settings/retention","PATCH",{...(!settings.analyticsLocked ? {analyticsDays:settings.analyticsDays} : {}),orphanUploadDays:settings.orphanUploadDays,previewDays:settings.previewDays}).then(value => {setSettings(value);notify("Aufbewahrung gespeichert.");}).catch(error => notify(error.message,true)).finally(() => setBusy(false));
     }}>
       <label className="compact-field"><span>Statistiken (Tage, leer = dauerhaft)</span><input type="number" min={1} max={3650} disabled={settings.analyticsLocked} value={settings.analyticsDays ?? ""} onChange={e => setSettings({...settings,analyticsDays:e.target.value === "" ? null : Number(e.target.value)})}/></label>
       {settings.analyticsLocked && <p>Durch ANALYTICS_RETENTION_DAYS im Deployment festgelegt.</p>}
-      {([["deletedShareDays","Gelöschte Freigaben (Tage)"],["orphanUploadDays","Nicht zugeordnete Uploads (Tage)"],["previewDays","Vorschau-Cache (Tage)"]] as const).map(([key,label]) => <label className="compact-field" key={key}><span>{label}</span><input type="number" min={1} max={3650} required value={settings[key]} onChange={e => setSettings({...settings,[key]:Number(e.target.value)})}/></label>)}
+      {([["orphanUploadDays","Nicht zugeordnete Uploads (Tage)"],["previewDays","Vorschau-Cache (Tage)"]] as const).map(([key,label]) => <label className="compact-field" key={key}><span>{label}</span><input type="number" min={1} max={3650} required value={settings[key]} onChange={e => setSettings({...settings,[key]:Number(e.target.value)})}/></label>)}
       <button disabled={busy}>Aufbewahrung speichern</button>
     </form>}</SettingsSection>
     <SettingsSection title="Vorschau-Cache" help="Vorschauen entstehen im Hintergrund und bei Zugriff. Der Cache ist auf 512 MiB begrenzt, wird stündlich bereinigt und kann neu aufgebaut werden.">

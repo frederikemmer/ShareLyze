@@ -9,20 +9,33 @@ export function validateRetention(value: any): RetentionSettings {
       (value.analyticsDays !== null && (!Number.isInteger(value.analyticsDays) || value.analyticsDays < 1 || value.analyticsDays > 3650))) throw new Error("Invalid retention");
   return { analyticsDays: value.analyticsDays, deletedShareDays: value.deletedShareDays, orphanUploadDays: value.orphanUploadDays, previewDays: value.previewDays };
 }
-export function getRetention(db: Database.Database): RetentionSettings {
+export function getSavedRetention(db: Database.Database): RetentionSettings {
   const row = db.prepare("SELECT value FROM settings WHERE key='retention'").get() as {value:string}|undefined;
-  const saved = row ? validateRetention(JSON.parse(row.value)) : {analyticsDays:null, deletedShareDays:1, orphanUploadDays:1, previewDays:30};
+  return row ? validateRetention(JSON.parse(row.value)) : {analyticsDays:null, deletedShareDays:1, orphanUploadDays:1, previewDays:30};
+}
+export function getRetention(db: Database.Database): RetentionSettings {
+  const saved = getSavedRetention(db);
   return process.env.ANALYTICS_RETENTION_DAYS ? {...saved, analyticsDays: Number(process.env.ANALYTICS_RETENTION_DAYS)} : saved;
 }
+export function trashCutoff(days: number, now = Date.now()) {
+  return new Date(now - days * 86400000).toISOString();
+}
+
 export const activeUploadBatches = new Map<string, number>();
 const batchId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-/** Deletes only private upload batches, never a source path. Historical rows remain for analytics. */
+/** Deletes only private upload batches, never a source path. Analytics events remain subject to their own retention. */
 export function runRetention(db: Database.Database, uploadRoot?: string, now = Date.now()) {
   db.prepare("DELETE FROM public_visits WHERE expires_at<=?").run(new Date(now).toISOString());
   const settings = getRetention(db);
   if (settings.analyticsDays !== null) db.prepare("DELETE FROM events WHERE created_at < ?").run(new Date(now - settings.analyticsDays * 86400000).toISOString());
-  const cutoff = new Date(now - settings.deletedShareDays * 86400000).toISOString();
-  db.prepare("UPDATE shares SET purged_at=? WHERE deleted_at<=? AND purged_at IS NULL").run(new Date(now).toISOString(), cutoff);
+  const cutoff = trashCutoff(settings.deletedShareDays, now);
+  db.transaction(() => {
+    db.prepare(`DELETE FROM shares WHERE deleted_at IS NOT NULL AND (
+      id IN (SELECT share_id FROM links WHERE deleted_at IS NOT NULL AND COALESCE(legacy_trash_since, deleted_at)<=?)
+      OR (deleted_at<=? AND NOT EXISTS (SELECT 1 FROM links WHERE share_id=shares.id))
+    )`).run(cutoff, cutoff);
+    db.prepare("DELETE FROM links WHERE share_id IS NULL AND deleted_at IS NOT NULL AND COALESCE(legacy_trash_since, deleted_at)<=?").run(cutoff);
+  })();
   if (!uploadRoot) return;
   const references = db.prepare("SELECT i.relative_path FROM share_items i JOIN shares s ON s.id=i.share_id WHERE i.source_id='sharelyze-uploads' AND s.purged_at IS NULL").all() as {relative_path:string}[];
   const inboxes = db.prepare("SELECT id FROM shares WHERE purged_at IS NULL AND (allow_upload=1 OR upload_received=1)").all() as {id:string}[];

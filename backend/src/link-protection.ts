@@ -10,7 +10,7 @@ export function validateLinkProtection(body: Record<string, unknown>) {
   if (body.expiresAt !== undefined && body.expiresAt !== null && (typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt)) || Date.parse(body.expiresAt) <= Date.now())) throw new Error("Invalid expiry");
 }
 export function linkAccess(db: Database.Database, geoIp = new GeoIpService()) {
-  const find = (slug: string) => db.prepare("SELECT id,slug,target_url,password_hash FROM links WHERE (slug=? OR (case_sensitive=0 AND slug=? COLLATE NOCASE)) AND target_url IS NOT NULL AND active=1 AND (expires_at IS NULL OR expires_at>?)").get(slug, slug, new Date().toISOString()) as {id: string; slug: string; target_url: string; password_hash: string | null} | undefined;
+  const find = (slug: string) => db.prepare("SELECT id,slug,target_url,password_hash FROM links WHERE (slug=? OR (case_sensitive=0 AND slug=? COLLATE NOCASE)) AND target_url IS NOT NULL AND deleted_at IS NULL AND active=1 AND (expires_at IS NULL OR expires_at>?)").get(slug, slug, new Date().toISOString()) as {id: string; slug: string; target_url: string; password_hash: string | null} | undefined;
   const redirect = (req: Request, res: Response, link: NonNullable<ReturnType<typeof find>>) => {
     recordEvent(db,req,{linkId:link.id,type:"redirect"},geoIp);
     res.redirect(302, link.target_url);

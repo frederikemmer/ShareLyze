@@ -1,7 +1,8 @@
+import { trashRouter } from "./trash-routes";
 import { campaignQuery } from "../../shared/telemetry";
 import { getUploadSettings } from "./upload-settings";
 import { validateUploadSettings } from "../../shared/upload-filter";
-import { getRetention, validateRetention } from "./retention";
+import { getRetention, getSavedRetention, validateRetention } from "./retention";
 import { PreviewCache } from "./previews";
 import { recordEvent, acceptClientHints } from "./analytics";
 import { analyticsRouter } from "./analytics-routes";
@@ -22,7 +23,7 @@ import {
 import { getDateTimeSettings, validateDateTimeSettings } from "./date-time-settings";
 import { encryptLinkPassword, decryptLinkPassword } from "./password-vault";
 import { getSlugSettings, suggestSlug, validateSlugSettings } from "./slug-settings";
-import { externalUrl, normalizeSlug } from "./links";
+import { externalUrl, normalizeSlug, slugConflict } from "./links";
 import { linkAccess, validateLinkProtection } from "./link-protection";
 import { sharesRouter } from "./shares";
 import { uploadsRouter } from "./uploads";
@@ -331,13 +332,18 @@ export function createApp({
     res.json(value);
   });
   app.get("/api/settings/retention", requireAdmin, (_req,res) => res.json({...getRetention(db), analyticsLocked:!!process.env.ANALYTICS_RETENTION_DAYS}));
-  app.put("/api/settings/retention", requireAdmin, (req,res) => {
+  const saveRetention = (req: Request, res: Response) => {
     try {
-      const value = validateRetention(req.body);
+      const current = getSavedRetention(db);
+      const input = req.method === "PATCH" ? { ...current, ...req.body } : req.body;
+      const value = validateRetention(input);
+      if (process.env.ANALYTICS_RETENTION_DAYS) value.analyticsDays = current.analyticsDays;
       db.prepare("INSERT INTO settings(key,value) VALUES('retention',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(value));
       res.json({...getRetention(db),analyticsLocked:!!process.env.ANALYTICS_RETENTION_DAYS});
     } catch {res.status(400).json({error:"Invalid retention settings"});}
-  });
+  };
+  app.put("/api/settings/retention", requireAdmin, saveRetention);
+  app.patch("/api/settings/retention", requireAdmin, saveRetention);
   app.get("/api/previews", requireAdmin, async (_req,res) => res.json({...previewCache.status,...await previewCache.clean(getRetention(db).previewDays)}));
   app.post("/api/previews/warm", requireAdmin, (_req,res) => {void previewCache.warm(db);res.status(202).json({ok:true});});
   app.delete("/api/previews", requireAdmin, async (_req,res) => {
@@ -395,7 +401,7 @@ export function createApp({
         error instanceof Error &&
         error.message.includes("links.slug")
       ) {
-        res.status(409).json({ error: "Slug already exists" });
+        res.status(409).json(slugConflict(db, slug));
         return;
       }
       throw error;
@@ -413,7 +419,7 @@ export function createApp({
     const removed = db.transaction(() => {
       const link = db.prepare("SELECT id FROM links WHERE id=? AND target_url IS NOT NULL AND deleted_at IS NULL").get(req.params.id);
       if (!link) return false;
-      db.prepare("UPDATE links SET deleted_at=?, active=0, password_hash=NULL, password_encrypted=NULL WHERE id=?").run(new Date().toISOString(), req.params.id);
+      db.prepare("UPDATE links SET deleted_at=? WHERE id=?").run(new Date().toISOString(), req.params.id);
       return true;
     })();
     if (!removed) { res.status(404).json({error:"Not found"}); return; }
@@ -453,8 +459,8 @@ export function createApp({
       return;
     }
     try {
-      db.prepare(
-        "UPDATE links SET slug=?,target_url=?,password_hash=?,expires_at=?,password_encrypted=? WHERE id=?",
+      const changed = db.prepare(
+        "UPDATE links SET slug=?,target_url=?,password_hash=?,expires_at=?,password_encrypted=? WHERE id=? AND deleted_at IS NULL",
       ).run(
         slug,
         url,
@@ -463,18 +469,20 @@ export function createApp({
         req.body.password === undefined ? old.password_encrypted : req.body.password && passwordKey ? encryptLinkPassword(req.body.password,passwordKey,String(req.params.id)) : null,
         req.params.id,
       );
+      if (!changed.changes) { res.sendStatus(404); return; }
     } catch (error) {
       if (
         error instanceof Error &&
         error.message.includes("links.slug")
       ) {
-        res.status(409).json({ error: "Slug already exists" });
+        res.status(409).json(slugConflict(db, slug));
         return;
       }
       throw error;
     }
     res.json({ ok: true });
   });
+  app.use(trashRouter(db, requireAdmin));
   app.use(analyticsRouter(db,requireAdmin,geoIp,publicOrigin));
   const access = linkAccess(db,geoIp);
   app.get("/r/:slug", access.open);
@@ -499,7 +507,7 @@ export function createApp({
     app.use(express.static(frontendDir, { index: false, fallthrough: true }));
     app.get(["/", "/share/:slug"], (req, res) => {
       if(req.params.slug) {
-        const link=db.prepare("SELECT l.id,l.share_id FROM links l JOIN shares s ON s.id=l.share_id WHERE (l.slug=? OR (l.case_sensitive=0 AND l.slug=? COLLATE NOCASE)) AND l.active=1 AND s.active=1 AND s.deleted_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>?)").get(req.params.slug,req.params.slug,new Date().toISOString()) as {id:string;share_id:string}|undefined;
+        const link=db.prepare("SELECT l.id,l.share_id FROM links l JOIN shares s ON s.id=l.share_id WHERE (l.slug=? OR (l.case_sensitive=0 AND l.slug=? COLLATE NOCASE)) AND l.active=1 AND l.deleted_at IS NULL AND s.active=1 AND s.deleted_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>?)").get(req.params.slug,req.params.slug,new Date().toISOString()) as {id:string;share_id:string}|undefined;
         if(link) recordEvent(db,req,{linkId:link.id,shareId:link.share_id,type:"landing"},geoIp);
       }
       res.sendFile(join(frontendDir, "index.html"));
@@ -508,7 +516,7 @@ export function createApp({
   app.get("/:slug", (req, res) => {
     const link = db
       .prepare(
-        "SELECT l.id,l.target_url,l.share_id FROM links l LEFT JOIN shares s ON s.id=l.share_id WHERE (l.slug=? OR (l.case_sensitive=0 AND l.slug=? COLLATE NOCASE)) AND l.active=1 AND (l.target_url IS NOT NULL OR (s.active=1 AND (s.expires_at IS NULL OR s.expires_at>?)))",
+        "SELECT l.id,l.target_url,l.share_id FROM links l LEFT JOIN shares s ON s.id=l.share_id WHERE (l.slug=? OR (l.case_sensitive=0 AND l.slug=? COLLATE NOCASE)) AND l.active=1 AND l.deleted_at IS NULL AND (l.target_url IS NOT NULL OR (s.active=1 AND s.deleted_at IS NULL AND (s.expires_at IS NULL OR s.expires_at>?)))",
       )
       .get(req.params.slug, req.params.slug, new Date().toISOString()) as
       | { id: string; target_url: string | null; share_id: string | null }
