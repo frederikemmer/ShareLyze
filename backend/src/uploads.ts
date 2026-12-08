@@ -3,7 +3,7 @@ import { getUploadSettings } from "./upload-settings";
 import { isUploadIgnored } from "../../shared/upload-filter";
 import { Router, type RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
-import { constants, createWriteStream, mkdirSync, openSync, closeSync, unlinkSync, linkSync, rmdirSync, lstatSync } from "node:fs";
+import { constants, createWriteStream, mkdirSync, openSync, closeSync, opendirSync, unlinkSync, linkSync, rmdirSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
@@ -29,11 +29,75 @@ export function uploadsRouter(root: string, admin: RequestHandler, db: Database.
   return router;
 }
 
+// Paths are resolved relative to open directory descriptors and never follow symlinks.
+function uploadTarget(root: string, id: string, parts: string[], descriptors: number[], create: boolean, createBatch = create) {
+  function openDirectory(path: string, createDirectory = create) {
+    if (createDirectory) {
+      try { mkdirSync(path, { mode: 0o700 }); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    }
+    const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    descriptors.push(fd);
+    return fd;
+  }
+  let fd = openDirectory(join(root, id), createBatch);
+  for (const part of parts.slice(0, -1)) fd = openDirectory(`/proc/self/fd/${fd}/${part}`);
+  return `/proc/self/fd/${fd}/${parts.at(-1)}`;
+}
+
+function fileIdentity(path: string) {
+  const stat = lstatSync(path, { bigint: true });
+  return stat.isFile() ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}:${stat.mtimeNs}` : null;
+}
+
+export function guestUploadReceipts() {
+  const receipts = new Map<string, { shareId: string; path: string; identity: string; expires: number }>();
+  return {
+    issue(shareId: string, path: string, published: string) {
+      const identity = fileIdentity(published);
+      if (!identity) throw new Error("Upload unavailable");
+      const now = Date.now();
+      for (const [token, receipt] of receipts) {
+        if (receipt.expires > now && receipts.size < 10000) break;
+        receipts.delete(token);
+      }
+      const token = randomUUID();
+      receipts.set(token, { shareId, path, identity, expires: now + 24 * 60 * 60 * 1000 });
+      return token;
+    },
+    remove(root: string, shareId: string, token: string) {
+      const receipt = receipts.get(token);
+      if (!receipt || receipt.shareId !== shareId || receipt.expires <= Date.now()) return null;
+      const descriptors: number[] = [];
+      const parts = receipt.path.split("/");
+      try {
+        const path = uploadTarget(root, shareId, parts, descriptors, false);
+        if (fileIdentity(path) !== receipt.identity) return null;
+        unlinkSync(path);
+        receipts.delete(token);
+        // Keep the inbox itself and prune only empty directories of this entry.
+        for (let index = parts.length - 2; index >= 0; index--) {
+          try { rmdirSync(`/proc/self/fd/${descriptors[index]}/${parts[index]}`); }
+          catch { break; }
+        }
+        const directory = opendirSync(`/proc/self/fd/${descriptors[0]}`);
+        try { return { empty: directory.readSync() === null }; }
+        finally { directory.closeSync(); }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      } finally {
+        for (const fd of descriptors.reverse()) closeSync(fd);
+      }
+    },
+  };
+}
+
 export function receiveUpload(
   root: string,
   db: Database.Database,
   id: string,
-  inbox?: { authorized: () => boolean; received: () => void },
+  inbox?: { authorized: () => boolean; received: (name: string, path: string) => string },
 ): RequestHandler {
   return async (req, res) => {
     const name = typeof req.query.path === "string" ? req.query.path : "";
@@ -64,23 +128,7 @@ export function receiveUpload(
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
         if (!lstatSync(root).isDirectory()) throw new Error("Inbox storage unavailable");
       }
-      const target = () => {
-        if (inbox) {
-          try { mkdirSync(join(root, id), { mode: 0o700 }); }
-          catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-        }
-        let fd = openSync(join(root, id), constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-        descriptors.push(fd);
-        for (const part of parts.slice(0, -1)) {
-          const child = `/proc/self/fd/${fd}/${part}`;
-          try { mkdirSync(child, { mode: 0o700 }); }
-          catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-          fd = openSync(child, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-          descriptors.push(fd);
-        }
-        return `/proc/self/fd/${fd}/${parts.at(-1)}`;
-      };
-      if (!stagingPath) outputPath = target();
+      if (!stagingPath) outputPath = uploadTarget(root, id, parts, descriptors, true, false);
       if (stagingDirectory) mkdirSync(stagingDirectory, { mode: 0o700 });
       const outputFd = openSync(stagingPath ?? outputPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
       created = true;
@@ -89,11 +137,11 @@ export function receiveUpload(
       await pipeline(req, limit, createWriteStream("", { fd: outputFd, autoClose: true }));
       if (inbox && stagingPath) {
         if (!inbox.authorized()) { res.sendStatus(404); return; }
-        outputPath = target();
+        outputPath = uploadTarget(root, id, parts, descriptors, true);
         linkSync(stagingPath, outputPath);
         published = true;
-        inbox.received();
-        res.status(201).json({ uploaded: true });
+        const receipt = inbox.received(name, outputPath);
+        res.status(201).json({ uploaded: true, receipt });
       } else res.status(201).json({ path: `${id}/${name}` });
     } catch (error) {
       if (published || (created && !stagingPath)) try { unlinkSync(outputPath); } catch { /* best effort */ }

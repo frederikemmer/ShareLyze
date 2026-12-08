@@ -122,9 +122,25 @@ it.skipIf(process.platform !== "linux")("accepts protected guest submissions int
     expect(listing.body.entries).toEqual([]);
     const { privateInboxDirectory } = await import("../src/storage");
     await request(app).get(`/api/public/combined/items/${item}?path=${privateInboxDirectory}`).expect(404);
+    const remove = (slug: string, receipt: string | undefined, cookie = grant, requestOrigin = origin) =>
+      request(app).delete(`/api/public/${slug}/upload`).set("Cookie", cookie).set("Origin", requestOrigin)
+        .send({ receipt, path: folder });
+    const first = uploads.find(result => result.status === 201)!.body.receipt as string;
+    expect(first).toHaveLength(36);
+    expect(page.body.upload).not.toHaveProperty("receipt");
+    await remove("inbox", undefined).expect(404);
+    await remove("inbox", first, "").expect(404);
+    await remove("inbox", first, grant, "https://other.invalid").expect(403);
+    await remove("combined", first).expect(404);
+    await remove("inbox", first).expect(204);
+    await request(app).get(archive).set("Cookie", admin).expect(404);
+    expect(() => readFileSync(join(root, privateInboxDirectory, id, folder))).toThrow();
+    const replacement = await put(folder, grant).expect(201);
+    await remove("inbox", first).expect(404);
     const { runRetention } = await import("../src/retention");
     await request(app).patch(`/api/shares/${id}`).set("Cookie", admin).set("Origin", origin).send({ allowUpload: false }).expect(200);
     await put("another.txt", grant).expect(404);
+    await remove("inbox", replacement.body.receipt).expect(404);
     runRetention(db, root, Date.now() + 2 * 86400000);
     expect(readFileSync(join(root, privateInboxDirectory, id, folder), "utf8")).toBe("photo");
     await request(app).get(archive).set("Cookie", admin).expect(200);

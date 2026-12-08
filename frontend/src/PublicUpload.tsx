@@ -1,8 +1,25 @@
 import { useId, useRef, useState } from "react";
-import { CloudUpload, FilePlus, FolderUp } from "lucide-react";
+import { CloudUpload, FilePlus, FolderUp, Trash2 } from "lucide-react";
 import { isUploadIgnored, type UploadSettings } from "../../shared/upload-filter";
 
 type Upload = { file: File; path: string };
+type Row = { id: number; path: string; size: number; sent: number; state: "waiting" | "sending" | "failed"; error?: string };
+type Received = Pick<Row, "id" | "path" | "size"> & { receipt: string };
+
+function bytes(size: number) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  return `${size.toLocaleString("de-DE", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+}
+
+function eta(size: number, rate: number) {
+  if (!rate) return "Restzeit wird geschätzt";
+  const seconds = Math.ceil(size / rate);
+  if (seconds >= 3600) return `ca. ${Math.floor(seconds / 3600)} h ${Math.ceil(seconds % 3600 / 60)} min`;
+  if (seconds >= 60) return `ca. ${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  return `ca. ${seconds} s`;
+}
 
 async function readDrop(items: DataTransferItem[], files: File[], filter: UploadSettings) {
   const entries = items.filter(item => item.kind === "file").map(item => item.webkitGetAsEntry?.());
@@ -35,7 +52,7 @@ async function readDrop(items: DataTransferItem[], files: File[], filter: Upload
   return { uploads: files.map(file => ({ file, path: file.name })), ignored };
 }
 
-function sendFile(url: string, file: File, onProgress: (sent: number) => void): Promise<number> {
+function sendFile(url: string, file: File, onProgress: (sent: number) => void): Promise<{ status: number; receipt?: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
@@ -45,10 +62,15 @@ function sendFile(url: string, file: File, onProgress: (sent: number) => void): 
       if (xhr.status === 200 || xhr.status === 201) {
         try {
           const result = JSON.parse(xhr.responseText);
-          if (!(xhr.status === 200 ? result.skipped === true : result.uploaded === true)) throw new Error();
+          if (xhr.status === 200 && result.skipped === true) { resolve({ status: 200 }); return; }
+          if (xhr.status === 201 && result.uploaded === true && typeof result.receipt === "string") {
+            resolve({ status: 201, receipt: result.receipt });
+            return;
+          }
+          throw new Error();
         } catch { reject(new Error("Der Server hat den Upload nicht bestätigt.")); return; }
       }
-      resolve(xhr.status);
+      resolve({ status: xhr.status });
     };
     xhr.onerror = xhr.onabort = () => reject(new Error("Die Verbindung wurde unterbrochen."));
     xhr.send(file);
@@ -62,15 +84,24 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
   const running = useRef(false);
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
-  const [progress, setProgress] = useState<{ completed: number; total: number; percent: number } | null>(null);
-  const [result, setResult] = useState<{ summary: string; errors: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<Row[]>([]);
+  const [received, setReceived] = useState<Received[]>([]);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [rate, setRate] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const nextId = useRef(0);
+  const endpoint = `/api/public/${encodeURIComponent(slug)}/upload`;
 
   async function upload(prepare: () => { uploads: Upload[]; ignored: number } | Promise<{ uploads: Upload[]; ignored: number }>) {
     if (running.current) return;
     running.current = true;
-    setProgress({ completed: 0, total: 0, percent: 0 });
-    setResult(null);
-    const errors: string[] = [];
+    setBusy(true);
+    setQueue([]);
+    setRate(0);
+    setNotice("");
+    setError("");
     let saved = 0;
     let ignored = 0;
     try {
@@ -79,32 +110,59 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
       ignored = selection.ignored + selection.uploads.length - uploads.length;
       if (uploads.length > 500) throw new Error("Bitte höchstens 500 Dateien je Auswahl hochladen.");
       if (!uploads.length && !ignored) throw new Error("Die Auswahl enthält keine Dateien.");
-      const totalBytes = uploads.reduce((sum, { file }) => sum + file.size, 0);
-      let processedBytes = 0;
-      for (const [index, { file, path }] of uploads.entries()) {
-        const updateProgress = (sent: number) => setProgress({
-          completed: index, total: uploads.length, percent: totalBytes ? (processedBytes + sent) / totalBytes * 100 : index / uploads.length * 100,
-        });
-        updateProgress(0);
-        const status = file.size > 10 * 1024 ** 3 ? 413 : await sendFile(
-          `/api/public/${encodeURIComponent(slug)}/upload?path=${encodeURIComponent(path)}`, file, updateProgress,
+      const rows: Row[] = uploads.map(({ file, path }) => ({ id: ++nextId.current, path, size: file.size, sent: 0, state: "waiting" }));
+      setQueue(rows);
+      for (const [index, { file }] of uploads.entries()) {
+        const row = rows[index];
+        const changeRow = (change: Partial<Row>) => setQueue(current => current.map(item => item.id === row.id ? { ...item, ...change } : item));
+        changeRow({ state: "sending" });
+        const started = performance.now();
+        const { status, receipt } = file.size > 10 * 1024 ** 3 ? { status: 413 } : await sendFile(
+          `${endpoint}?path=${encodeURIComponent(row.path)}`, file, sent => {
+            changeRow({ sent });
+            if (sent > 0) setRate(sent / Math.max((performance.now() - started) / 1000, 0.1));
+          },
         );
-        if (status === 201) saved++;
-        else if (status === 200) ignored++;
-        else if (status === 409) errors.push(`„${path}“ ist bereits eingegangen.`);
-        else if (status === 413) errors.push(`„${path}“ überschreitet 10 GiB.`);
+        if (receipt) {
+          saved++;
+          setReceived(current => [...current, { id: row.id, path: row.path, size: row.size, receipt }]);
+        } else if (status === 200) ignored++;
         else if (status === 404) throw new Error("Der Upload ist nicht mehr verfügbar. Öffne den Link erneut.");
         else if (status === 429 || status === 503) throw new Error("Der Upload ist gerade ausgelastet. Versuche es später erneut.");
-        else errors.push(`„${path}“ konnte nicht hochgeladen werden.`);
-        processedBytes += file.size;
+        else {
+          const message = status === 409 ? "Bereits eingegangen" : status === 413 ? "Überschreitet 10 GiB" : "Upload fehlgeschlagen";
+          changeRow({ state: "failed", error: message });
+          continue;
+        }
+        setQueue(current => current.filter(item => item.id !== row.id));
       }
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : "Die Auswahl konnte nicht hochgeladen werden.");
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : "Die Auswahl konnte nicht hochgeladen werden.";
+      setError(message);
+      setQueue(current => current.map(row => row.state === "failed" ? row : { ...row, state: "failed", error: "Übertragung nicht abgeschlossen" }));
     } finally {
       running.current = false;
-      setProgress(null);
-      setResult({ summary: [saved ? `${saved} ${saved === 1 ? "Datei" : "Dateien"} hochgeladen.` : "", ignored ? `${ignored} gemäß Upload-Filter übersprungen.` : ""].filter(Boolean).join(" "), errors });
+      setBusy(false);
+      setNotice([saved ? `${saved} ${saved === 1 ? "Datei" : "Dateien"} hochgeladen.` : "", ignored ? `${ignored} gemäß Upload-Filter übersprungen.` : ""].filter(Boolean).join(" "));
     }
+  }
+
+  async function remove(file: Received) {
+    if (removing) return;
+    setRemoving(file.receipt);
+    setError("");
+    try {
+      const response = await fetch(endpoint, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receipt: file.receipt }),
+      });
+      if (!response.ok) throw new Error(response.status === 404 ? "Diese Datei kann in dieser Sitzung nicht mehr entfernt werden." : "Die Datei konnte nicht entfernt werden.");
+      setReceived(current => current.filter(item => item.id !== file.id));
+      setNotice(`„${file.path}“ wurde entfernt.`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Die Datei konnte nicht entfernt werden.");
+    } finally { setRemoving(null); }
   }
 
   const pick = (files: FileList | null) => {
@@ -142,22 +200,44 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
       <h2 id={heading}>Dateien hochladen</h2>
       <p>Dateien oder Ordner hier ablegen. Die Eingänge sind nur für die Person sichtbar, die diese Freigabe verwaltet.</p>
       <div className="public-upload-actions" role="group" aria-labelledby={heading}>
-        <button type="button" disabled={!!progress} onClick={() => fileInput.current?.click()}><FilePlus size={17} aria-hidden="true" /> Dateien auswählen</button>
-        <button type="button" className="secondary" disabled={!!progress} onClick={() => folderInput.current?.click()}><FolderUp size={17} aria-hidden="true" /> Ordner auswählen</button>
+        <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}><FilePlus size={17} aria-hidden="true" /> Dateien auswählen</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => folderInput.current?.click()}><FolderUp size={17} aria-hidden="true" /> Ordner auswählen</button>
       </div>
       <input hidden ref={fileInput} type="file" multiple onChange={event => { pick(event.currentTarget.files); event.currentTarget.value = ""; }} />
       <input hidden ref={input => { folderInput.current = input; input?.setAttribute("webkitdirectory", ""); }} type="file" multiple onChange={event => { pick(event.currentTarget.files); event.currentTarget.value = ""; }} />
-      {progress && <div className="public-upload-progress">
-        <progress max={100} value={progress.total ? progress.percent : undefined} aria-label="Upload-Fortschritt" />
-        <span role="status">{progress.total ? `Datei ${progress.completed + 1} von ${progress.total}` : "Upload wird vorbereitet"}</span>
-      </div>}
+      {busy && !queue.length && <span role="status">Upload wird vorbereitet</span>}
     </div>
-    {result && <div className="public-upload-result">
-      {result.summary && <p role="status">{result.summary}</p>}
-      {result.errors.length > 0 && <div role="alert">
-        <p>{result.errors.length === 1 ? result.errors[0] : `${result.errors.length} Upload-Fehler`}</p>
-        {result.errors.length > 1 && <details><summary>Details anzeigen</summary><ul>{result.errors.map((error, index) => <li key={index}>{error}</li>)}</ul></details>}
-      </div>}
+    {!!queue.length && <div className="public-upload-detail">
+      <h3>Upload-Warteschlange</h3>
+      <ul className="public-upload-list">
+        {queue.map(row => <li key={row.id}>
+          <div className="public-upload-row">
+            <strong title={row.path}>{row.path}</strong><span>{bytes(row.size)}</span>
+          </div>
+          {row.state === "sending" && <progress max={Math.max(1, row.size)} value={row.sent} aria-label={`Fortschritt für ${row.path}`} />}
+          <small>{row.state === "failed" ? row.error
+            : row.state === "waiting" ? rate ? `Wartet · ${eta(row.size, rate)} Uploadzeit` : "Wartet"
+            : row.sent >= row.size ? "Wartet auf Bestätigung"
+            : `${bytes(row.sent)} übertragen · ${rate ? `${bytes(rate)}/s · ` : ""}${eta(row.size - row.sent, rate)}`}</small>
+        </li>)}
+      </ul>
+      {busy && rate > 0 && <p className="public-upload-total">Alle verbleibenden Dateien · {eta(queue.reduce((total, row) => total + (row.state === "failed" ? 0 : row.size - row.sent), 0), rate)}</p>}
+    </div>}
+    <div className="public-upload-result">
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+    {!!received.length && <div className="public-upload-detail">
+      <h3>In dieser Sitzung hochgeladen</h3>
+      <ul className="public-upload-list">
+        {received.map(file => <li key={file.id} className="public-upload-row">
+          <strong title={file.path}>{file.path}</strong><span>{bytes(file.size)}</span>
+          <button type="button" className="share-action delete-action" disabled={removing !== null}
+            title="Datei entfernen" aria-label={`${file.path} entfernen`} onClick={() => void remove(file)}>
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        </li>)}
+      </ul>
     </div>}
   </div>;
 }

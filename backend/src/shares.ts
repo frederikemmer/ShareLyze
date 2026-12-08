@@ -29,7 +29,7 @@ import {
 import { parseRange } from "./range";
 import { recordEvent, decodeEvent } from "./analytics";
 import { GeoIpService } from "./geoip";
-import { receiveUpload } from "./uploads";
+import { guestUploadReceipts, receiveUpload } from "./uploads";
 import { getUploadSettings } from "./upload-settings";
 import { PreviewCache, previewPattern } from "./previews";
 
@@ -105,6 +105,7 @@ export function sharesRouter(
 ) {
   const router = Router();
   const uploadsAvailable = !!uploadRoot && process.platform === "linux";
+  const receipts = guestUploadReceipts();
   let activeGuestUploads = 0;
   let activeZips = 0;
   let activeDownloads = 0;
@@ -619,9 +620,28 @@ export function sharesRouter(
           const current = find(slug);
           return !!current?.allow_upload && current.id === share.id && granted(current, cookie);
         },
-        received: () => db.prepare("UPDATE shares SET upload_received=1 WHERE id=? AND upload_received=0").run(share.id),
+        received: (name, path) => {
+          db.prepare("UPDATE shares SET upload_received=1 WHERE id=? AND upload_received=0").run(share.id);
+          return receipts.issue(share.id, name, path);
+        },
       })(req, res, next);
     } finally { activeGuestUploads--; }
+  });
+  router.delete("/api/public/:slug/upload", uploadLimit, (req, res) => {
+    const share = find(String(req.params.slug));
+    const receipt = req.body?.receipt;
+    if (!uploadsAvailable || !uploadRoot || !share?.allow_upload || !granted(share, req.headers.cookie)
+      || typeof receipt !== "string" || receipt.length !== 36) {
+      res.sendStatus(404);
+      return;
+    }
+    const removed = receipts.remove(join(uploadRoot, privateInboxDirectory), share.id, receipt);
+    if (!removed) {
+      res.sendStatus(404);
+      return;
+    }
+    if (removed.empty) db.prepare("UPDATE shares SET upload_received=0 WHERE id=?").run(share.id);
+    res.sendStatus(204);
   });
   router.get("/api/public/:slug", (req, res) => {
     const share = find(String(req.params.slug));

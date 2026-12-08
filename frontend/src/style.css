@@ -2003,6 +2003,14 @@ label.share-upload-option {
 .public-dropzone p { max-width: 46ch; opacity: .8; }
 .public-upload-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .5rem; }
 .public-upload-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }
-.public-upload-progress { display: grid; width: min(100%, 22rem); gap: .4rem; margin-top: .5rem; }
-.public-upload-progress progress { width: 100%; }
 .public-upload-result { overflow-wrap: anywhere; }
+
+.public-upload-detail { margin-top: 1.25rem; }
+.public-upload-detail h3 { margin: 0 0 .4rem; font-size: .95rem; }
+.public-upload-list { list-style: none; padding: 0; margin: 0; }
+.public-upload-list li { padding: .6rem .25rem; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.public-upload-row { display: flex; align-items: center; gap: .65rem; }
+.public-upload-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.public-upload-row span, .public-upload-list small, .public-upload-total { opacity: .8; font-size: .82rem; }
+.public-upload-row span { flex: none; }
+.public-upload-list progress { display: block; width: 100%; margin-top: .3rem; }
