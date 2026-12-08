@@ -1,3 +1,4 @@
+import { PublicUpload } from "./PublicUpload";
 import { startPublicTelemetry,publicCampaignQuery,reportPublicResourceError,withPublicVisit } from "./public-telemetry";
 import { isUploadIgnored, type UploadSettings } from "../../shared/upload-filter";
 import { StorageSettings } from "./StorageSettings";
@@ -18,7 +19,7 @@ import { version } from "../../package.json";
 import { motion, useReducedMotion } from "motion/react";
 import {
   BarChart3, CircleAlert, QrCode,
-  Download, CalendarDays,
+  Download, CalendarDays, Inbox,
   File, Files, Image as ImageIcon, LayoutGrid, List, ListCollapse, ChevronDown, ChevronLeft, ChevronRight, Film,
   Folder,
   Link2,
@@ -164,8 +165,10 @@ type Share = {
   id: string;
   title: string;
   slug: string;
-  content_kind: "file" | "directory" | "multiple";
+  content_kind: "file" | "directory" | "multiple" | "inbox";
   description: string | null;
+  allow_upload: number;
+  upload_received: number;
   active: number;
   expires_at: string | null;
   has_password: number;
@@ -234,6 +237,7 @@ function ShareEditor({
     [expiryChanged, setExpiryChanged] = useState(false),
     [secret, setSecret] = useState(""),
     [remove, setRemove] = useState(false);
+  const [allowUpload, setAllowUpload] = useState(!!share.allow_upload);
   return (
     <>
       <form className="inline-editor link-inline-editor"
@@ -243,6 +247,7 @@ function ShareEditor({
           const payload: Record<string, unknown> = {
             description,
             slug,
+            allowUpload,
             ...(expiryChanged ? {active: true, expiresAt: expiry || null} : {}),
           };
           if (remove) payload.password = null;
@@ -264,6 +269,7 @@ function ShareEditor({
             onChange={(e) => setSlug(e.target.value)}
           />
         </label>
+        <label className="share-upload-option"><input type="checkbox" checked={allowUpload} onChange={event => setAllowUpload(event.target.checked)} /> Uploads erlauben</label>
         <div className="link-editor-actions">
           <LinkOptions dateTimeSettings={dateTimeSettings} minPasswordLength={12} expiresAt={expiry} password={secret} passwordSaved={!!share.has_password && !remove && !secret} onExpiry={value => {setExpiry(value); setExpiryChanged(true);}} onPassword={value => {setSecret(value); setRemove(!!share.has_password && !value);}}/>
           <button type="button" className="share-action" title="Inhalt ändern" aria-label="Inhalt ändern" onClick={onChooseContent}><Folder size={16} aria-hidden="true"/></button>
@@ -305,10 +311,11 @@ function App() {
     [expires, setExpires] = useState(""),
     [url, setUrl] = useState(""),
     [linkSlug, setLinkSlug] = useState("");
+  const [allowUpload, setAllowUpload] = useState(false);
   const [contentShare, setContentShare] = useState<Share | null>(null);
   const savedCreateSelection = useRef<Item[]>([]);
-  const [shareMode, setShareMode] = useState<"existing" | "upload" | "link">("link");
-  const activeSelected = selected.filter(item => (item.sourceId === "sharelyze-uploads") === (shareMode === "upload"));
+  const [shareMode, setShareMode] = useState<"existing" | "upload" | "link" | "inbox">("link");
+  const activeSelected = shareMode === "inbox" ? [] : selected.filter(item => (item.sourceId === "sharelyze-uploads") === (shareMode === "upload"));
   const [editLinkExpiry, setEditLinkExpiry] = useState("");
   const [editLinkPassword, setEditLinkPassword] = useState<string | undefined>(undefined);
   const [dateTimeSettings, setDateTimeSettings] = useState<DateTimeSettings>(browserDateTime);
@@ -350,6 +357,7 @@ function App() {
       locked: boolean;
       telemetry?:string;
       title?: string;
+      upload?: { filter: UploadSettings } | null;
       items?: { id: string; name: string; kind: string }[];
     } | null>(null),
     [folder, setFolder] = useState<{
@@ -777,14 +785,16 @@ function App() {
             <>
               <div className="public-share-heading">
                 <h1>{page.title}</h1>
-                <a className="button public-download" href={withPublicVisit(`/api/public/${encodeURIComponent(publicSlug)}/zip`,page.telemetry)}><Download size={18} aria-hidden="true" /> Herunterladen</a>
+                {!!page.items?.length && <a className="button public-download" href={withPublicVisit(`/api/public/${encodeURIComponent(publicSlug)}/zip`,page.telemetry)}><Download size={18} aria-hidden="true" /> Herunterladen</a>}
               </div>
+              {page.upload && <PublicUpload slug={publicSlug} filter={page.upload.filter} />}
+              {!page.items?.length && !page.upload && <p>Diese Freigabe enthält keine Dateien.</p>}
               {folder && <nav className="breadcrumbs public-breadcrumbs" aria-label="Ordnerpfad">
                 {page.items && page.items.length > 1 && <button type="button" onClick={() => setFolder(null)}>Freigabe</button>}
                 <button type="button" onClick={() => void run(() => browse(folder.id))}>{page.items?.find(item => item.id === folder.id)?.name ?? "Ordner"}</button>
                 {folder.path.split("/").filter(Boolean).map((part, index, parts) => <React.Fragment key={parts.slice(0, index + 1).join("/")}><span aria-hidden="true">/</span><button type="button" onClick={() => void run(() => browse(folder.id, parts.slice(0, index + 1).join("/")))}>{part}</button></React.Fragment>)}
               </nav>}
-              {(() => {
+              {!!page.items?.length && (() => {
                 const entries = folder ? folder.entries.map(entry => ({...entry, id: folder.id, path: [folder.path, entry.name].filter(Boolean).join("/")})) : (page.items ?? []).map(item => ({...item, path: ""}));
                 const directories = entries.filter(entry => entry.kind === "directory");
                 const files = entries.filter(entry => entry.kind === "file");
@@ -918,13 +928,13 @@ function App() {
                 {visibleShares.map((s) => (
                   <li key={s.id}>
                     <div className="managed-row share-table-row">
-                      <div className="share-identity"><span className="share-kind" role="img" aria-label={s.content_kind === "file" ? "Einzeldatei" : s.content_kind === "directory" ? "Ordner" : "Mehrere Elemente"} title={s.content_kind === "file" ? "Einzeldatei" : s.content_kind === "directory" ? "Ordner" : "Mehrere Elemente"}>{s.content_kind === "file" ? <File size={16}/> : s.content_kind === "directory" ? <Folder size={16}/> : <Files size={16}/>}</span><button type="button" className="share-slug" title="Link kopieren" aria-label={`Link /${s.slug} kopieren`} onClick={() => void run(async () => {
+                      <div className="share-identity"><span className="share-kind" role="img" aria-label={s.content_kind === "inbox" ? "Upload-Link" : s.content_kind === "file" ? "Einzeldatei" : s.content_kind === "directory" ? "Ordner" : "Mehrere Elemente"} title={s.content_kind === "inbox" ? "Upload-Link" : s.content_kind === "file" ? "Einzeldatei" : s.content_kind === "directory" ? "Ordner" : "Mehrere Elemente"}>{s.content_kind === "inbox" ? <Inbox size={16}/> : s.content_kind === "file" ? <File size={16}/> : s.content_kind === "directory" ? <Folder size={16}/> : <Files size={16}/>}</span><button type="button" className="share-slug" title="Link kopieren" aria-label={`Link /${s.slug} kopieren`} onClick={() => void run(async () => {
                         await navigator.clipboard.writeText(`${savedLinkOrigin}/${s.slug}`);
                         setNotice("Link kopiert.", `share:${s.id}`);
                       })}>/{s.slug}</button></div>
                       <div className="link-metadata">
                       {!s.active && <span className="share-expiry">Deaktiviert</span>}
-                      <span
+                      {s.content_kind !== "inbox" && <span
                         className="share-stat"
                         title="Downloadstarts einschließlich fortgesetzter Anfragen"
                       >
@@ -932,11 +942,12 @@ function App() {
                           (x) =>
                             x.slug === s.slug && x.type === "download_start",
                         )?.count ?? 0}
-                      </span>
+                      </span>}
                       {s.expires_at && <span className="share-expiry" title={`Ablauf: ${formatTimestamp(s.expires_at, dateTimeSettings, navigator.language)}`}><ProtectionIcon kind="calendar"/>{Date.parse(s.expires_at) <= clockNow ? <CircleAlert size={15} aria-label="Abgelaufen"/> : formatRemaining(s.expires_at, clockNow, dateLocale)}</span>}
                       {!!s.has_password && <button type="button" className="link-password-state" title={s.has_copyable_password ? "Passwort kopieren" : "Passwort zum Kopieren einmal neu setzen"} aria-label="Passwort kopieren" onClick={() => void run(() => copyLinkPassword(s))}><ProtectionIcon kind="lock"/></button>}
                       </div>
                       <div className="managed-actions">
+                        {!!s.upload_received && <a className="share-action" href={`/api/shares/${s.id}/inbox.zip`} aria-label={`Eingänge für /${s.slug} herunterladen`} title="Eingänge als ZIP herunterladen"><Inbox size={16} aria-hidden="true" /></a>}
                         <a className="share-action" href="#qrcodes" aria-label={`QR-Code für Freigabe /${s.slug} erstellen`} title="QR-Code erstellen" onClick={() => {setQrSelection({slug:s.slug}); setQrOpened(true);}}><QrCode size={16} aria-hidden="true"/></a>
                         <button type="button" className="share-action" title="Bearbeiten" aria-label="Freigabe bearbeiten" aria-expanded={editingShare === s.id} onClick={() => setEditingShare(editingShare === s.id ? null : s.id)}><ActionIcon kind="pen" /></button>
 
@@ -1085,6 +1096,7 @@ function App() {
                   {!contentShare && <button type="button" aria-pressed={shareMode === "link"} disabled={uploading} onClick={() => setShareMode("link")}>Kurzlink</button>}
                   <button type="button" aria-pressed={shareMode === "existing"} disabled={uploading} onClick={() => setShareMode("existing")}>Lokal freigeben</button>
                   <button type="button" aria-pressed={shareMode === "upload"} disabled={uploading} onClick={() => setShareMode("upload")}>Hochladen</button>
+                  {!contentShare && <button type="button" aria-pressed={shareMode === "inbox"} disabled={uploading} onClick={() => setShareMode("inbox")}>Nur Uploads</button>}
                 </div>
                 {contentShare ? <div className="content-replace-heading"><strong>Inhalt von /{contentShare.slug} ersetzen</strong><span>Die Auswahl ersetzt den bisherigen Inhalt vollständig.</span></div> : shareMode === "link" ? <form className="link-create-form"
                   onSubmit={(e) => {
@@ -1126,14 +1138,16 @@ function App() {
                       await post("/api/shares", {
                         description,
                         slug,
+                        allowUpload: shareMode === "inbox" || allowUpload,
                         items: activeSelected.map(({ sourceId, path, kind }) => ({ sourceId, path, kind })),
                         ...(sharePassword ? { password: sharePassword } : {}),
                         ...(expires
                           ? { expiresAt: new Date(expires).toISOString() }
                           : {}),
                       });
-                      setSelected(current => current.filter(item => (item.sourceId === "sharelyze-uploads") !== (shareMode === "upload")));
+                      if (shareMode !== "inbox") setSelected(current => current.filter(item => (item.sourceId === "sharelyze-uploads") !== (shareMode === "upload")));
                       setDescription("");
+                      setAllowUpload(false);
                       setSlug(""); shareSlugEdited.current = false;
                       setSharePassword("");
                       setExpires("");
@@ -1151,9 +1165,10 @@ function App() {
                       onChange={(e) => {shareSlugEdited.current = true; setSlug(e.target.value);}}
                     />
                   </label>
+                  {shareMode !== "inbox" && <label className="share-upload-option" title="Eingänge sind im Admin-Bereich abrufbar. Die Freigabe kann leer starten."><input type="checkbox" checked={allowUpload} onChange={event => setAllowUpload(event.target.checked)} /> Uploads erlauben</label>}
                   <div className="link-create-actions share-create-actions">
                   <LinkOptions dateTimeSettings={dateTimeSettings} minPasswordLength={12} expiresAt={expires} password={sharePassword} onExpiry={setExpires} onPassword={setSharePassword}/>
-                  <button type="submit" disabled={!activeSelected.length || uploading}>Erstellen</button>
+                  <button type="submit" disabled={(!activeSelected.length && !allowUpload && shareMode !== "inbox") || uploading}>Erstellen</button>
                   <button type="button" className="share-action share-create-cancel" aria-label="Freigabeerstellung abbrechen" title="Abbrechen" disabled={uploading} onClick={() => {if(shareCreateRef.current) {shareCreateRef.current.open = false; shareCreateRef.current.querySelector("summary")?.focus();}}}><X size={18} aria-hidden="true"/></button>
                   </div>
                 </form>}

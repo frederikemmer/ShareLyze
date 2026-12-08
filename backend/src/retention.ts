@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { lstatSync, readdirSync, rmSync } from "node:fs";
+import { privateInboxDirectory } from "./storage";
 import { join } from "node:path";
 
 export type RetentionSettings = { analyticsDays: number | null; deletedShareDays: number; orphanUploadDays: number; previewDays: number };
@@ -24,14 +25,19 @@ export function runRetention(db: Database.Database, uploadRoot?: string, now = D
   db.prepare("UPDATE shares SET purged_at=? WHERE deleted_at<=? AND purged_at IS NULL").run(new Date(now).toISOString(), cutoff);
   if (!uploadRoot) return;
   const references = db.prepare("SELECT i.relative_path FROM share_items i JOIN shares s ON s.id=i.share_id WHERE i.source_id='sharelyze-uploads' AND s.purged_at IS NULL").all() as {relative_path:string}[];
-  // A reference to the upload root protects every batch. Partial references protect the complete batch.
-  if (references.some(r => r.relative_path === "")) return;
-  const keep = new Set(references.map(r => r.relative_path.split("/")[0]));
-  for (const entry of readdirSync(uploadRoot, {withFileTypes:true})) {
-    if (!entry.isDirectory() || !batchId.test(entry.name) || keep.has(entry.name) || activeUploadBatches.has(entry.name)) continue;
-    const path = join(uploadRoot, entry.name);
-    const stat = lstatSync(path);
-    if (stat.isSymbolicLink() || now - stat.mtimeMs < settings.orphanUploadDays * 86400000) continue;
-    rmSync(path, {recursive:true});
+  const inboxes = db.prepare("SELECT id FROM shares WHERE purged_at IS NULL AND (allow_upload=1 OR upload_received=1)").all() as {id:string}[];
+  const orphanAge = settings.orphanUploadDays * 86400000;
+  function clean(root: string, keep: Set<string>) {
+    if (!lstatSync(root, {throwIfNoEntry:false})?.isDirectory()) return;
+    for (const entry of readdirSync(root, {withFileTypes:true})) {
+      if (!entry.isDirectory() || !batchId.test(entry.name) || keep.has(entry.name) || activeUploadBatches.has(entry.name)) continue;
+      const path = join(root, entry.name);
+      const stat = lstatSync(path);
+      if (stat.isSymbolicLink() || now - stat.mtimeMs < orphanAge) continue;
+      rmSync(path, {recursive:true});
+    }
   }
+  // A reference to the admin upload root protects all ordinary batches.
+  if (!references.some(r => r.relative_path === "")) clean(uploadRoot, new Set(references.map(r => r.relative_path.split("/")[0])));
+  clean(join(uploadRoot, privateInboxDirectory), new Set(inboxes.map(inbox => inbox.id)));
 }

@@ -7,7 +7,7 @@ import type { VisitorSnapshot } from "../../shared/analytics";
 import { Router, type Request, type RequestHandler,type NextFunction,type Response } from "express";
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { closeSync, createReadStream, fstatSync, readSync, type Stats } from "node:fs";
 import { ZipFile } from "yazl";
 import { Readable } from "node:stream";
@@ -21,6 +21,7 @@ import { normalizeSlug } from "./links";
 import { getSlugSettings, suggestSlug } from "./slug-settings";
 import {
   DirectoryLimitError,
+  privateInboxDirectory,
   listSourceDirectory,
   measureSourceItem,
   openSourceFile,
@@ -28,6 +29,8 @@ import {
 import { parseRange } from "./range";
 import { recordEvent, decodeEvent } from "./analytics";
 import { GeoIpService } from "./geoip";
+import { receiveUpload } from "./uploads";
+import { getUploadSettings } from "./upload-settings";
 import { PreviewCache, previewPattern } from "./previews";
 
 type Source = { id: string; name: string; root: string };
@@ -46,6 +49,7 @@ type Share = {
   password_hash: string | null;
   expires_at: string | null;
   link_id: string;
+  allow_upload: number;
 };
 const validPath = (path: string, empty = false) =>
   (empty && path === "") ||
@@ -96,8 +100,12 @@ export function sharesRouter(
   geoIp = new GeoIpService(),
   passwordKey?: Buffer,
   copyLimit: RequestHandler = (_req, _res, next) => next(),
+  uploadRoot?: string,
+  uploadLimit: RequestHandler = (_req, _res, next) => next(),
 ) {
   const router = Router();
+  const uploadsAvailable = !!uploadRoot && process.platform === "linux";
+  let activeGuestUploads = 0;
   let activeZips = 0;
   let activeDownloads = 0;
   let activePreviews = 0;
@@ -197,7 +205,7 @@ export function sharesRouter(
     res.json({
       shares: db
         .prepare(
-          "SELECT s.id,s.title,s.description,s.active,s.expires_at,s.password_hash IS NOT NULL AS has_password,s.password_encrypted IS NOT NULL AS has_copyable_password,s.created_at,l.slug,CASE WHEN (SELECT count(*) FROM share_items i WHERE i.share_id=s.id)=1 THEN (SELECT i.kind FROM share_items i WHERE i.share_id=s.id LIMIT 1) ELSE 'multiple' END AS content_kind FROM shares s JOIN links l ON l.share_id=s.id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC",
+          "SELECT s.id,s.title,s.description,s.active,s.allow_upload,s.upload_received,s.expires_at,s.password_hash IS NOT NULL AS has_password,s.password_encrypted IS NOT NULL AS has_copyable_password,s.created_at,l.slug,CASE (SELECT count(*) FROM share_items i WHERE i.share_id=s.id) WHEN 0 THEN 'inbox' WHEN 1 THEN (SELECT i.kind FROM share_items i WHERE i.share_id=s.id LIMIT 1) ELSE 'multiple' END AS content_kind FROM shares s JOIN links l ON l.share_id=s.id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC",
         )
         .all(),
     });
@@ -240,13 +248,14 @@ export function sharesRouter(
     });
   });
   router.post("/api/shares", admin, async (req, res) => {
-    const { title, slug, password, expiresAt, description } = req.body ?? {};
-    const selected = req.body?.items;
+    const { title, slug, password, expiresAt, description, allowUpload } = req.body ?? {};
+    const selected = req.body?.items === undefined && allowUpload === true ? [] : req.body?.items;
     if (
       (title !== undefined && (typeof title !== "string" || !title.trim() || title.length > 150)) ||
       (description !== undefined && (typeof description !== "string" || description.length > 2000)) ||
       !Array.isArray(selected) ||
-      !selected.length ||
+      (!selected.length && allowUpload !== true) ||
+      (allowUpload !== undefined && typeof allowUpload !== "boolean") ||
       selected.length > 500 ||
       (slug !== undefined && typeof slug !== "string") ||
       (password !== undefined &&
@@ -301,7 +310,7 @@ export function sharesRouter(
     try {
       db.transaction(() => {
         db.prepare(
-          "INSERT INTO shares(id,title,password_hash,expires_at,created_at,description,password_encrypted) VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO shares(id,title,password_hash,expires_at,created_at,description,password_encrypted,allow_upload) VALUES (?,?,?,?,?,?,?,?)",
         ).run(
           id,
           title?.trim() || short,
@@ -310,6 +319,7 @@ export function sharesRouter(
           new Date().toISOString(),
           description?.trim() || null,
           password && passwordKey ? encryptLinkPassword(password,passwordKey,id) : null,
+          allowUpload ? 1 : 0,
         );
         const insert = db.prepare(
           "INSERT INTO share_items(id,share_id,source_id,relative_path,kind) VALUES (?,?,?,?,?)",
@@ -359,9 +369,10 @@ export function sharesRouter(
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const { active, title, expiresAt, password, slug, description } = req.body ?? {};
+    const { active, title, expiresAt, password, slug, description, allowUpload } = req.body ?? {};
     const selected = req.body?.items;
     if (
+      (allowUpload !== undefined && typeof allowUpload !== "boolean") ||
       (description !== undefined && (typeof description !== "string" || description.length > 2000)) ||
       (active !== undefined && typeof active !== "boolean") ||
       (title !== undefined &&
@@ -391,7 +402,6 @@ export function sharesRouter(
     if (selected !== undefined) {
       if (
         !Array.isArray(selected) ||
-        !selected.length ||
         selected.length > 500
       ) {
         res.status(400).json({ error: "Invalid selection" });
@@ -431,11 +441,16 @@ export function sharesRouter(
         : password === null
           ? null
           : await hashPassword(password);
-    if (!db.prepare("SELECT 1 FROM shares WHERE id=? AND deleted_at IS NULL").get(req.params.id)) {res.sendStatus(404);return;}
+    const current = db.prepare("SELECT allow_upload FROM shares WHERE id=? AND deleted_at IS NULL").get(req.params.id) as {allow_upload:number} | undefined;
+    if (!current) { res.sendStatus(404); return; }
+    if (selected?.length === 0 && !(allowUpload ?? !!current.allow_upload)) {
+      res.status(400).json({error:"Invalid selection"});
+      return;
+    }
     try {
       db.transaction(() => {
         db.prepare(
-          "UPDATE shares SET title=?,active=?,expires_at=?,password_hash=?,description=COALESCE(?,description) WHERE id=?",
+          "UPDATE shares SET title=?,active=?,expires_at=?,password_hash=?,description=COALESCE(?,description),allow_upload=COALESCE(?,allow_upload) WHERE id=?",
         ).run(
           title === undefined ? old.title : title.trim(),
           active === undefined ? old.active : active ? 1 : 0,
@@ -446,6 +461,7 @@ export function sharesRouter(
               : new Date(expiresAt).toISOString(),
           hash,
           description === undefined ? null : description.trim(),
+          allowUpload === undefined ? null : Number(allowUpload),
           req.params.id,
         );
         if (normalized !== undefined)
@@ -587,6 +603,26 @@ export function sharesRouter(
     })();
     res.status(202).json({ok:true});
   });
+  router.put("/api/public/:slug/upload", uploadLimit, async (req, res, next) => {
+    const slug = String(req.params.slug);
+    const cookie = req.headers.cookie;
+    const share = find(slug);
+    if (!uploadsAvailable || !uploadRoot || !share?.allow_upload || !granted(share, cookie)) {
+      res.sendStatus(404);
+      return;
+    }
+    if (activeGuestUploads >= 8) { res.sendStatus(503); return; }
+    activeGuestUploads++;
+    try {
+      await receiveUpload(join(uploadRoot, privateInboxDirectory), db, share.id, {
+        authorized: () => {
+          const current = find(slug);
+          return !!current?.allow_upload && current.id === share.id && granted(current, cookie);
+        },
+        received: () => db.prepare("UPDATE shares SET upload_received=1 WHERE id=? AND upload_received=0").run(share.id),
+      })(req, res, next);
+    } finally { activeGuestUploads--; }
+  });
   router.get("/api/public/:slug", (req, res) => {
     const share = find(String(req.params.slug));
     if (!share) {
@@ -605,6 +641,7 @@ export function sharesRouter(
       locked: false,
       telemetry:visit.token,
       title: String(req.params.slug),
+      upload: uploadsAvailable && share.allow_upload ? { filter: getUploadSettings(db) } : null,
       items: items(share.id).map((i) => ({
         id: i.id,
         name: i.relative_path
@@ -829,22 +866,35 @@ export function sharesRouter(
     });
     stream.pipe(verified).pipe(transfer.meter).pipe(res);
   });
-  router.get(["/api/public/:slug/zip", "/api/public/:slug/items/:itemId/zip"], (req, res) => {
+  const sendZip: RequestHandler = (req, res) => {
+    const inboxId = req.params.id;
+    const inbox = inboxId ? db.prepare(`SELECT s.*, l.id AS link_id FROM shares s JOIN links l ON l.share_id=s.id
+      WHERE s.id=? AND s.deleted_at IS NULL AND s.upload_received=1`).get(inboxId) as Share | undefined : undefined;
     if (req.method === "HEAD") {
       res.status(405).set("Allow", "GET").end();
       return;
     }
-    const share = find(String(req.params.slug));
-    if (!share || !granted(share, req.headers.cookie)) {
+    const share = inboxId ? inbox : find(String(req.params.slug));
+    if (!share || (inboxId ? !uploadRoot : !granted(share, req.headers.cookie))) {
       res.status(404).json({ error: "Not found" });
       return;
     }
     let zipItemId:string|undefined,zipPath:string|undefined;
-    const transfer=observeTransfer(req,res,"zip","zip",(type,metrics,diagnostic) => event(req,share,type,zipItemId,zipPath,{transfer:metrics,...(diagnostic ? {diagnostic} : {}),fileType:"zip",resource:"zip",...(metrics.outcome!=="started" ? {quality:{origin:"server",resource:"zip",durationMs:metrics.durationMs,status:metrics.status,fileType:"zip"}} : {})}));
+    const transfer = observeTransfer(req, res, "zip", "zip", (type, metrics, diagnostic) => {
+      if (inboxId) return;
+      event(req, share, type, zipItemId, zipPath, {
+        transfer: metrics, ...(diagnostic ? { diagnostic } : {}), fileType: "zip", resource: "zip",
+        ...(metrics.outcome !== "started" ? { quality: { origin: "server", resource: "zip", durationMs: metrics.durationMs, status: metrics.status, fileType: "zip" } } : {}),
+      });
+    });
     const sub = typeof req.query.path === "string" ? req.query.path : "";
     const selected = req.params.itemId ? resolveItem(share, String(req.params.itemId), sub) : null;
     if(selected) {zipItemId=selected.item.id;zipPath=sub;}
     if ((req.params.itemId && (!selected || selected.item.kind !== "directory")) || (!req.params.itemId && sub)) { res.sendStatus(404); return; }
+    if (!inboxId && !req.params.itemId && !db.prepare("SELECT 1 FROM share_items WHERE share_id=? LIMIT 1").get(share.id)) {
+      res.sendStatus(404);
+      return;
+    }
     if (activeZips >= 3) {
       res
         .status(503)
@@ -925,7 +975,9 @@ export function sharesRouter(
           },
         );
       }
-      if (selected) {
+      if (inboxId && uploadRoot) {
+        add({ id: share.id, share_id: share.id, source_id: "sharelyze-uploads", relative_path: share.id, kind: "directory", root: join(uploadRoot, privateInboxDirectory), source_active: 1 }, share.id, "Eingänge", 0);
+      } else if (selected) {
         const name = basename(selected.path) || source(selected.item.source_id)?.name || "folder";
         add(selected.item, selected.path, name, 0);
       } else for (const [index, item] of items(share.id).entries()) {
@@ -952,15 +1004,17 @@ export function sharesRouter(
     };
     res.set({
       "Content-Type": "application/zip",
-      "Content-Disposition": selected ? `attachment; filename="sharelyze.zip"; filename*=UTF-8''${encodeURIComponent((basename(selected.path) || "folder") + ".zip").replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}` : 'attachment; filename="sharelyze.zip"',
+      "Content-Disposition": inboxId ? 'attachment; filename="sharelyze-eingaenge.zip"' : selected ? `attachment; filename="sharelyze.zip"; filename*=UTF-8''${encodeURIComponent((basename(selected.path) || "folder") + ".zip").replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())}` : 'attachment; filename="sharelyze.zip"',
     });
-    transfer.retry(previousTransferAttempt(db,req,share.link_id,zipItemId,zipPath,"zip"));
+    if (!inboxId) transfer.retry(previousTransferAttempt(db,req,share.link_id,zipItemId,zipPath,"zip"));
     transfer.start();
     zip.outputStream.on("error",error => {transfer.failure(error);res.destroy();});
     res.on("close", releaseZip);
     zip.outputStream.pipe(transfer.meter).pipe(res);
     zip.end({ forceZip64Format: true, comment: "" });
-  });
+  };
+  router.get("/api/shares/:id/inbox.zip", admin, sendZip);
+  router.get(["/api/public/:slug/zip", "/api/public/:slug/items/:itemId/zip"], sendZip);
   router.use((error:unknown,_req:Request,res:Response,next:NextFunction) => {res.locals.telemetryError=errorCode(error,"request_failed");next(error);});
   return router;
 }

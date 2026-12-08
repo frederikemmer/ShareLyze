@@ -6,6 +6,8 @@ import {
   opendirSync,
 } from "node:fs";
 
+export const privateInboxDirectory = ".sharelyze-private-inboxes";
+
 /** Linux only; roots and their ancestors must be trusted deployment configuration. */
 function openBeneath(
   root: string,
@@ -17,7 +19,7 @@ function openBeneath(
   if (relativePath.startsWith("/") || relativePath.includes("\0"))
     throw new Error("Invalid path");
   const parts = relativePath ? relativePath.split("/") : [];
-  if (parts.some((part) => !part || part === "." || part === ".."))
+  if (parts.some((part) => !part || part === "." || part === ".." || part === privateInboxDirectory))
     throw new Error("Invalid path");
   let current = openSync(
     root,
@@ -90,7 +92,7 @@ export function listSourceDirectory(
       for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
         if (++seen > limit)
           throw new DirectoryLimitError("Directory contains too many entries");
-        if (entry.isFile() || entry.isDirectory())
+        if (entry.name !== privateInboxDirectory && (entry.isFile() || entry.isDirectory()))
           entries.push({
             name: entry.name,
             kind: entry.isDirectory() ? "directory" : "file",

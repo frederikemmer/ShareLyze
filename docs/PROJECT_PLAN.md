@@ -70,6 +70,7 @@ Zielplattform ist unter anderem ein UGREEN NAS mit Docker Compose und Reverse Pr
 
 - Mehrere bestehende NAS-Verzeichnisse als getrennte Quellen einbinden. Docker-Bind-Mounts bleiben schreibgeschützt; Uploads werden separat im beschreibbaren ShareLyze-Speicher abgelegt. Keine Schreiboperationen auf den bestehenden Quelldateien.
 - Einzeldateien, mehrere ausgewählte Dateien und ganze Ordner freigeben; Auswahl kann mehrere Quellen umfassen.
+- Gast-Uploads pro Datenfreigabe optional zulassen oder mit „Nur Uploads“ eine leere Freigabe erstellen. Eingehende Dateien sind über das Admin-Postfach abrufbar und werden im beschreibbaren Upload-Speicher abgelegt.
 - Ordner sind **dynamisch**: Neue, geänderte und gelöschte Inhalte wirken sich auf spätere Ansichten und Downloads aus. Beim Anlegen sichtbar erklären, dass zukünftig hinzugefügte Inhalte freigegeben werden.
 - Einzeldateien referenzieren den ausgewählten Pfad. Ein Ersatz am selben Pfad kann daher als aktueller Inhalt erscheinen; keine historischen Dateiinhalte versprechen.
 - Pro Freigabe öffentliche Downloadseite, Einzeldownload und ZIP-Download. Alle regulären Dateitypen müssen herunterladbar sein; Vorschauen sind nachrangig und keine Voraussetzung des MVP.
@@ -701,3 +702,10 @@ Der Abschlussabgleich mit konkreten Auditbefunden, Korrekturen und Prüfgrenzen 
 - QR-Export: Breitenwahl neben dem Format-Toggle, bei sehr wenig Platz umgebrochen. Browserprüfung offen.
 
 - Kompatibilität für vorhandene Compose-Dateien mit `/share/FE` und `/share/Mediathek`: Bei Standardkonfiguration liest ShareLyze diese schreibgeschützten Mounts aus der Linux-Mount-Tabelle und verwendet vorhandene IDs anhand des unveränderten Containerpfads. Parser-Test, 79 automatisierte Tests insgesamt, Build und NAS-Compose-Syntax geprüft. Lauf auf dem Ziel-NAS steht aus.
+
+### Upload-Links (8. Dezember 2026)
+
+- **Umgesetzt:** „Uploads erlauben“ bei lokalen und zuvor hochgeladenen Daten, auch nachträglich in der Bearbeitung. „Nur Uploads“ startet mit leerer Dateiauswahl und zeigt öffentlich nur den Uploadbereich. Datei- und Ordnerauswahl sowie Drag-and-drop erhalten relative Pfade, zeigen Fortschritt und melden Teilerfolge und Konflikte. Alte Freigaben erhalten mit Migration 17 standardmäßig keine Uploadberechtigung.
+- **Speicher und Zugriff:** Je Freigabe ein privates Postfach unter `UPLOAD_ROOT/.sharelyze-private-inboxes`, ausschließlich im Admin-Bereich als ZIP abrufbar. Die normalen Speicherquellen und der öffentliche ZIP-Inhalt bleiben unabhängig davon. Die API beachtet Origin, Aktivierung, Ablauf, Passwort, Upload-Filter und Größenlimit. Sie prüft die Freigabe vor Veröffentlichung der vollständigen Datei erneut. Bei identischen Pfaden bleibt der erste Eingang erhalten. Eingangsdaten bleiben beim Ausschalten erhalten und unterliegen nach Löschung den Aufbewahrungsregeln.
+- **Grenzen:** Linux-Backend erforderlich. Bis zu 10 GiB je Datei und 500 Dateien je Auswahl. Leere Verzeichnisse, Wiederaufnahme und Gesamtquoten pro Postfach sind offen. Der ZIP-Abruf übernimmt die bestehende Grenze von 10.000 Dateien und Verzeichnissen pro Archiv. Ordner-Drop setzt Browserunterstützung für Dateisystemeinträge voraus.
+- **Geprüft:** Produktionsbuild und Docker-Image erfolgreich. Alle 79 Tests im Linux-Container bestanden, einschließlich Passwort, Origin, parallelem Namenskonflikt, privatem ZIP-Abruf und Aufbewahrung. Isolierter Chromium-Durchlauf mit leeren Testdaten: Upload-Link angelegt, Datei und verschachtelten Ordner über die Auswahl hochgeladen, Dateidrop per Browserereignis ausgelöst, Eingänge als ZIP geladen und Uploads wieder abgeschaltet. Breite der Dropzone bei 390 px geprüft. Nativer Ordner-Drop, NAS und Reverse Proxy bleiben offen.

@@ -491,6 +491,8 @@ export function createApp({
       geoIp,
       passwordKey,
       rateLimit("copy-password", 60, 60_000),
+      uploadRoot,
+      rateLimit("guest-upload", 600, 60_000),
     ),
   );
   if (frontendDir) {
