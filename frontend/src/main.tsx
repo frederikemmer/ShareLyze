@@ -1,3 +1,4 @@
+import { DeleteIcon } from "./DeleteIcon";
 import { PublicUpload } from "./PublicUpload";
 import { startPublicTelemetry,publicCampaignQuery,reportPublicResourceError,withPublicVisit } from "./public-telemetry";
 import { isUploadIgnored, type UploadSettings } from "../../shared/upload-filter";
@@ -39,13 +40,7 @@ function ActionIcon({ kind }: { kind: "external" | "copy" | "pen" }) {
   </svg>;
 }
 
-function DeleteIcon() {
-  return <svg className="delete-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <g className="delete-lid"><path d="M3 6h18"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></g>
-    <path className="delete-body" d="M19 8v12c0 1-1 2-2 2H7c-1 0-2-1-2-2V8"/>
-    <g className="delete-lines"><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></g>
-  </svg>;
-}
+
 
 function HardDriveUploadIcon() {
   return <svg className="upload-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect height="8" rx="2" width="20" x="2" y="14"/><path d="M6 18h.01M10 18h.01"/><g className="upload-arrow"><path d="m16 6-4-4-4 4"/><path d="M12 2v8"/></g></svg>;
@@ -168,6 +163,7 @@ type Share = {
   content_kind: "file" | "directory" | "multiple" | "inbox";
   description: string | null;
   allow_upload: number;
+  show_uploads: number;
   upload_received: number;
   active: number;
   expires_at: string | null;
@@ -238,6 +234,7 @@ function ShareEditor({
     [secret, setSecret] = useState(""),
     [remove, setRemove] = useState(false);
   const [allowUpload, setAllowUpload] = useState(!!share.allow_upload);
+  const [showUploads, setShowUploads] = useState(!!share.show_uploads);
   return (
     <>
       <form className="inline-editor link-inline-editor"
@@ -248,6 +245,7 @@ function ShareEditor({
             description,
             slug,
             allowUpload,
+            showUploads,
             ...(expiryChanged ? {active: true, expiresAt: expiry || null} : {}),
           };
           if (remove) payload.password = null;
@@ -270,6 +268,7 @@ function ShareEditor({
           />
         </label>
         <label className="share-upload-option"><input type="checkbox" checked={allowUpload} onChange={event => setAllowUpload(event.target.checked)} /> Uploads erlauben</label>
+        {allowUpload && <label className="share-upload-option"><input type="checkbox" checked={showUploads} onChange={event => setShowUploads(event.target.checked)} /> Eingereichte Dateien anzeigen</label>}
         <div className="link-editor-actions">
           <LinkOptions dateTimeSettings={dateTimeSettings} minPasswordLength={12} expiresAt={expiry} password={secret} passwordSaved={!!share.has_password && !remove && !secret} onExpiry={value => {setExpiry(value); setExpiryChanged(true);}} onPassword={value => {setSecret(value); setRemove(!!share.has_password && !value);}}/>
           <button type="button" className="share-action" title="Inhalt ändern" aria-label="Inhalt ändern" onClick={onChooseContent}><Folder size={16} aria-hidden="true"/></button>
@@ -312,6 +311,7 @@ function App() {
     [url, setUrl] = useState(""),
     [linkSlug, setLinkSlug] = useState("");
   const [allowUpload, setAllowUpload] = useState(false);
+  const [showUploads, setShowUploads] = useState(false);
   const [contentShare, setContentShare] = useState<Share | null>(null);
   const savedCreateSelection = useRef<Item[]>([]);
   const [shareMode, setShareMode] = useState<"existing" | "upload" | "link" | "inbox">("link");
@@ -357,7 +357,7 @@ function App() {
       locked: boolean;
       telemetry?:string;
       title?: string;
-      upload?: { filter: UploadSettings } | null;
+      upload?: { filter: UploadSettings; showUploads: boolean } | null;
       items?: { id: string; name: string; kind: string }[];
     } | null>(null),
     [folder, setFolder] = useState<{
@@ -787,7 +787,7 @@ function App() {
                 <h1>{page.title}</h1>
                 {!!page.items?.length && <a className="button public-download" href={withPublicVisit(`/api/public/${encodeURIComponent(publicSlug)}/zip`,page.telemetry)}><Download size={18} aria-hidden="true" /> Herunterladen</a>}
               </div>
-              {page.upload && <PublicUpload slug={publicSlug} filter={page.upload.filter} />}
+              {page.upload && <PublicUpload slug={publicSlug} filter={page.upload.filter} showUploads={page.upload.showUploads} />}
               {!page.items?.length && !page.upload && <p>Diese Freigabe enthält keine Dateien.</p>}
               {folder && <nav className="breadcrumbs public-breadcrumbs" aria-label="Ordnerpfad">
                 {page.items && page.items.length > 1 && <button type="button" onClick={() => setFolder(null)}>Freigabe</button>}
@@ -1139,6 +1139,7 @@ function App() {
                         description,
                         slug,
                         allowUpload: shareMode === "inbox" || allowUpload,
+                        showUploads: (shareMode === "inbox" || allowUpload) && showUploads,
                         items: activeSelected.map(({ sourceId, path, kind }) => ({ sourceId, path, kind })),
                         ...(sharePassword ? { password: sharePassword } : {}),
                         ...(expires
@@ -1148,6 +1149,7 @@ function App() {
                       if (shareMode !== "inbox") setSelected(current => current.filter(item => (item.sourceId === "sharelyze-uploads") !== (shareMode === "upload")));
                       setDescription("");
                       setAllowUpload(false);
+                      setShowUploads(false);
                       setSlug(""); shareSlugEdited.current = false;
                       setSharePassword("");
                       setExpires("");
@@ -1166,6 +1168,7 @@ function App() {
                     />
                   </label>
                   {shareMode !== "inbox" && <label className="share-upload-option" title="Eingänge sind im Admin-Bereich abrufbar. Die Freigabe kann leer starten."><input type="checkbox" checked={allowUpload} onChange={event => setAllowUpload(event.target.checked)} /> Uploads erlauben</label>}
+                  {(shareMode === "inbox" || allowUpload) && <label className="share-upload-option"><input type="checkbox" checked={showUploads} onChange={event => setShowUploads(event.target.checked)} /> Eingereichte Dateien anzeigen</label>}
                   <div className="link-create-actions share-create-actions">
                   <LinkOptions dateTimeSettings={dateTimeSettings} minPasswordLength={12} expiresAt={expires} password={sharePassword} onExpiry={setExpires} onPassword={setSharePassword}/>
                   <button type="submit" disabled={(!activeSelected.length && !allowUpload && shareMode !== "inbox") || uploading}>Erstellen</button>

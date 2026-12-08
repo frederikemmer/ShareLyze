@@ -2014,3 +2014,20 @@ label.share-upload-option {
 .public-upload-row span, .public-upload-list small, .public-upload-total { opacity: .8; font-size: .82rem; }
 .public-upload-row span { flex: none; }
 .public-upload-list progress { display: block; width: 100%; margin-top: .3rem; }
+.public-upload-row > .public-upload-remove {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: #a73327;
+}
+.public-upload-row > .public-upload-remove:is(:hover, :focus-visible) { background: rgb(167 51 39 / 10%); }
+@media (prefers-color-scheme: dark) {
+  .public-upload-row > .public-upload-remove { color: #ff9a8d; }
+  .public-upload-row > .public-upload-remove:is(:hover, :focus-visible) { background: rgb(255 154 141 / 12%); }
+}

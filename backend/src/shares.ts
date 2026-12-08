@@ -50,6 +50,8 @@ type Share = {
   expires_at: string | null;
   link_id: string;
   allow_upload: number;
+  show_uploads: number;
+  upload_received: number;
 };
 const validPath = (path: string, empty = false) =>
   (empty && path === "") ||
@@ -154,7 +156,7 @@ export function sharesRouter(
     details?:Partial<VisitorSnapshot>,
   ) => recordEvent(db,req,{linkId:share.link_id,shareId:share.id,type,itemId,filePath,details},geoIp);
   router.use("/api/public/:slug",(req,res,next) => {
-    const category = /\/(preview|view|download|zip|telemetry)(?:\?|$)/.test(req.url);
+    const category = /\/(preview|view|download|zip|telemetry|uploads)(?:\?|$)/.test(req.url);
     if(category || !["GET","HEAD"].includes(req.method)) {next();return;}
     const share=find(String(req.params.slug));
     if(!share) {next();return;}
@@ -206,7 +208,7 @@ export function sharesRouter(
     res.json({
       shares: db
         .prepare(
-          "SELECT s.id,s.title,s.description,s.active,s.allow_upload,s.upload_received,s.expires_at,s.password_hash IS NOT NULL AS has_password,s.password_encrypted IS NOT NULL AS has_copyable_password,s.created_at,l.slug,CASE (SELECT count(*) FROM share_items i WHERE i.share_id=s.id) WHEN 0 THEN 'inbox' WHEN 1 THEN (SELECT i.kind FROM share_items i WHERE i.share_id=s.id LIMIT 1) ELSE 'multiple' END AS content_kind FROM shares s JOIN links l ON l.share_id=s.id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC",
+          "SELECT s.id,s.title,s.description,s.active,s.allow_upload,s.show_uploads,s.upload_received,s.expires_at,s.password_hash IS NOT NULL AS has_password,s.password_encrypted IS NOT NULL AS has_copyable_password,s.created_at,l.slug,CASE (SELECT count(*) FROM share_items i WHERE i.share_id=s.id) WHEN 0 THEN 'inbox' WHEN 1 THEN (SELECT i.kind FROM share_items i WHERE i.share_id=s.id LIMIT 1) ELSE 'multiple' END AS content_kind FROM shares s JOIN links l ON l.share_id=s.id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC",
         )
         .all(),
     });
@@ -249,7 +251,7 @@ export function sharesRouter(
     });
   });
   router.post("/api/shares", admin, async (req, res) => {
-    const { title, slug, password, expiresAt, description, allowUpload } = req.body ?? {};
+    const { title, slug, password, expiresAt, description, allowUpload, showUploads } = req.body ?? {};
     const selected = req.body?.items === undefined && allowUpload === true ? [] : req.body?.items;
     if (
       (title !== undefined && (typeof title !== "string" || !title.trim() || title.length > 150)) ||
@@ -257,6 +259,7 @@ export function sharesRouter(
       !Array.isArray(selected) ||
       (!selected.length && allowUpload !== true) ||
       (allowUpload !== undefined && typeof allowUpload !== "boolean") ||
+      (showUploads !== undefined && typeof showUploads !== "boolean") ||
       selected.length > 500 ||
       (slug !== undefined && typeof slug !== "string") ||
       (password !== undefined &&
@@ -311,7 +314,7 @@ export function sharesRouter(
     try {
       db.transaction(() => {
         db.prepare(
-          "INSERT INTO shares(id,title,password_hash,expires_at,created_at,description,password_encrypted,allow_upload) VALUES (?,?,?,?,?,?,?,?)",
+          "INSERT INTO shares(id,title,password_hash,expires_at,created_at,description,password_encrypted,allow_upload,show_uploads) VALUES (?,?,?,?,?,?,?,?,?)",
         ).run(
           id,
           title?.trim() || short,
@@ -321,6 +324,7 @@ export function sharesRouter(
           description?.trim() || null,
           password && passwordKey ? encryptLinkPassword(password,passwordKey,id) : null,
           allowUpload ? 1 : 0,
+          showUploads ? 1 : 0,
         );
         const insert = db.prepare(
           "INSERT INTO share_items(id,share_id,source_id,relative_path,kind) VALUES (?,?,?,?,?)",
@@ -370,10 +374,11 @@ export function sharesRouter(
       res.status(404).json({ error: "Not found" });
       return;
     }
-    const { active, title, expiresAt, password, slug, description, allowUpload } = req.body ?? {};
+    const { active, title, expiresAt, password, slug, description, allowUpload, showUploads } = req.body ?? {};
     const selected = req.body?.items;
     if (
       (allowUpload !== undefined && typeof allowUpload !== "boolean") ||
+      (showUploads !== undefined && typeof showUploads !== "boolean") ||
       (description !== undefined && (typeof description !== "string" || description.length > 2000)) ||
       (active !== undefined && typeof active !== "boolean") ||
       (title !== undefined &&
@@ -451,7 +456,7 @@ export function sharesRouter(
     try {
       db.transaction(() => {
         db.prepare(
-          "UPDATE shares SET title=?,active=?,expires_at=?,password_hash=?,description=COALESCE(?,description),allow_upload=COALESCE(?,allow_upload) WHERE id=?",
+          "UPDATE shares SET title=?,active=?,expires_at=?,password_hash=?,description=COALESCE(?,description),allow_upload=COALESCE(?,allow_upload),show_uploads=COALESCE(?,show_uploads) WHERE id=?",
         ).run(
           title === undefined ? old.title : title.trim(),
           active === undefined ? old.active : active ? 1 : 0,
@@ -463,6 +468,7 @@ export function sharesRouter(
           hash,
           description === undefined ? null : description.trim(),
           allowUpload === undefined ? null : Number(allowUpload),
+          showUploads === undefined ? null : Number(showUploads),
           req.params.id,
         );
         if (normalized !== undefined)
@@ -643,6 +649,32 @@ export function sharesRouter(
     if (removed.empty) db.prepare("UPDATE shares SET upload_received=0 WHERE id=?").run(share.id);
     res.sendStatus(204);
   });
+  router.get("/api/public/:slug/uploads", browseLimit, (req, res) => {
+    const share = find(String(req.params.slug));
+    if (!uploadsAvailable || !uploadRoot || !share?.allow_upload || !share.show_uploads || !granted(share, req.headers.cookie)) {
+      res.sendStatus(404);
+      return;
+    }
+    const files: string[] = [];
+    if (!share.upload_received) { res.json({ files }); return; }
+    const root = join(uploadRoot, privateInboxDirectory);
+    let remaining = 10000;
+    function list(path: string, prefix: string, depth = 0) {
+      if (depth > 32) throw new DirectoryLimitError("Inbox is too deeply nested");
+      for (const entry of listSourceDirectory(root, path, remaining)) {
+        if (--remaining < 0) throw new DirectoryLimitError("Too many inbox entries");
+        const relative = prefix + entry.name;
+        if (entry.kind === "directory") list(`${path}/${entry.name}`, `${relative}/`, depth + 1);
+        else files.push(relative);
+      }
+    }
+    try {
+      list(share.id, "");
+      res.json({ files });
+    } catch (error) {
+      res.sendStatus(error instanceof DirectoryLimitError ? 413 : 404);
+    }
+  });
   router.get("/api/public/:slug", (req, res) => {
     const share = find(String(req.params.slug));
     if (!share) {
@@ -661,7 +693,7 @@ export function sharesRouter(
       locked: false,
       telemetry:visit.token,
       title: String(req.params.slug),
-      upload: uploadsAvailable && share.allow_upload ? { filter: getUploadSettings(db) } : null,
+      upload: uploadsAvailable && share.allow_upload ? { filter: getUploadSettings(db), showUploads: !!share.show_uploads } : null,
       items: items(share.id).map((i) => ({
         id: i.id,
         name: i.relative_path

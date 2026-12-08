@@ -1,5 +1,6 @@
-import { useId, useRef, useState } from "react";
-import { CloudUpload, FilePlus, FolderUp, Trash2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { CloudUpload, FilePlus, FolderUp } from "lucide-react";
+import { DeleteIcon } from "./DeleteIcon";
 import { isUploadIgnored, type UploadSettings } from "../../shared/upload-filter";
 
 type Upload = { file: File; path: string };
@@ -77,7 +78,7 @@ function sendFile(url: string, file: File, onProgress: (sent: number) => void): 
   });
 }
 
-export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSettings }) {
+export function PublicUpload({ slug, filter, showUploads }: { slug: string; filter: UploadSettings; showUploads: boolean }) {
   const heading = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -87,12 +88,47 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
   const [busy, setBusy] = useState(false);
   const [queue, setQueue] = useState<Row[]>([]);
   const [received, setReceived] = useState<Received[]>([]);
+  const [sharedFiles, setSharedFiles] = useState<string[]>([]);
+  const [listingError, setListingError] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [rate, setRate] = useState(0);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const nextId = useRef(0);
-  const endpoint = `/api/public/${encodeURIComponent(slug)}/upload`;
+  const shareEndpoint = `/api/public/${encodeURIComponent(slug)}`;
+  const endpoint = `${shareEndpoint}/upload`;
+
+  useEffect(() => {
+    if (!showUploads) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const response = await fetch(`${shareEndpoint}/uploads`, { signal: controller.signal });
+        if (response.status === 404) {
+          setSharedFiles([]);
+          setListingError(false);
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const { files } = await response.json() as { files: string[] };
+        if (controller.signal.aborted) return;
+        setSharedFiles(files);
+        setListingError(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setSharedFiles([]);
+        setListingError(true);
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 15000);
+      }
+    }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [shareEndpoint, showUploads]);
+
+  const ownPaths = new Set(received.map(file => file.path));
+  const otherFiles = sharedFiles.filter(path => !ownPaths.has(path));
 
   async function upload(prepare: () => { uploads: Upload[]; ignored: number } | Promise<{ uploads: Upload[]; ignored: number }>) {
     if (running.current) return;
@@ -159,6 +195,7 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
       });
       if (!response.ok) throw new Error(response.status === 404 ? "Diese Datei kann in dieser Sitzung nicht mehr entfernt werden." : "Die Datei konnte nicht entfernt werden.");
       setReceived(current => current.filter(item => item.id !== file.id));
+      setSharedFiles(current => current.filter(path => path !== file.path));
       setNotice(`„${file.path}“ wurde entfernt.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Die Datei konnte nicht entfernt werden.");
@@ -198,7 +235,7 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
       }}>
       <CloudUpload size={30} aria-hidden="true" />
       <h2 id={heading}>Dateien hochladen</h2>
-      <p>Dateien oder Ordner hier ablegen. Die Eingänge sind nur für die Person sichtbar, die diese Freigabe verwaltet.</p>
+      <p>Dateien oder Ordner hier ablegen.</p>
       <div className="public-upload-actions" role="group" aria-labelledby={heading}>
         <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}><FilePlus size={17} aria-hidden="true" /> Dateien auswählen</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => folderInput.current?.click()}><FolderUp size={17} aria-hidden="true" /> Ordner auswählen</button>
@@ -232,11 +269,18 @@ export function PublicUpload({ slug, filter }: { slug: string; filter: UploadSet
       <ul className="public-upload-list">
         {received.map(file => <li key={file.id} className="public-upload-row">
           <strong title={file.path}>{file.path}</strong><span>{bytes(file.size)}</span>
-          <button type="button" className="share-action delete-action" disabled={removing !== null}
+          <button type="button" className="share-action delete-action public-upload-remove" disabled={removing !== null}
             title="Datei entfernen" aria-label={`${file.path} entfernen`} onClick={() => void remove(file)}>
-            <Trash2 size={16} aria-hidden="true" />
+            <DeleteIcon />
           </button>
         </li>)}
+      </ul>
+    </div>}
+    {showUploads && (otherFiles.length > 0 || listingError) && <div className="public-upload-detail">
+      <h3>Uploads aus anderen Sitzungen</h3>
+      {listingError && <p role="status">Die eingereichten Dateien konnten nicht geladen werden.</p>}
+      <ul className="public-upload-list">
+        {otherFiles.map(path => <li key={path} className="public-upload-row"><strong title={path}>{path}</strong></li>)}
       </ul>
     </div>}
   </div>;

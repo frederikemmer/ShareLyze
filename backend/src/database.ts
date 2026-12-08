@@ -6,7 +6,7 @@ export function openDatabase(filename: string): Database.Database {
   db.pragma("foreign_keys = ON");
   db.pragma("journal_mode = WAL");
   const version = db.pragma("user_version", { simple: true }) as number;
-  if (version > 17) {
+  if (version > 18) {
     db.close();
     throw new Error("Database version is newer than this application");
   }
@@ -67,6 +67,10 @@ export function openDatabase(filename: string): Database.Database {
     db.exec(`ALTER TABLE shares ADD COLUMN allow_upload INTEGER NOT NULL DEFAULT 0 CHECK(allow_upload IN (0,1));
       ALTER TABLE shares ADD COLUMN upload_received INTEGER NOT NULL DEFAULT 0 CHECK(upload_received IN (0,1));
       PRAGMA user_version = 17;`);
+  })();
+  if (version < 18) db.transaction(() => {
+    db.exec(`ALTER TABLE shares ADD COLUMN show_uploads INTEGER NOT NULL DEFAULT 0 CHECK(show_uploads IN (0,1));
+      PRAGMA user_version = 18;`);
   })();
   return db;
 }

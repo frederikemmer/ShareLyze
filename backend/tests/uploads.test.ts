@@ -94,6 +94,17 @@ it.skipIf(process.platform !== "linux")("accepts protected guest submissions int
     await request(app).get(archive).set("Cookie", grant).expect(401);
     await request(app).get("/api/public/inbox/zip").set("Cookie", grant).expect(404);
 
+    const listingUrl = "/api/public/inbox/uploads";
+    const updateListing = (showUploads: boolean) => request(app).patch(`/api/shares/${id}`)
+      .set("Cookie", admin).set("Origin", origin).send({ showUploads });
+    await request(app).get(listingUrl).set("Cookie", grant).expect(404);
+    await updateListing(true).expect(200);
+    await request(app).get(listingUrl).expect(404);
+    await request(app).get(listingUrl).set("Cookie", grant).expect(200, { files: [folder] });
+    await updateListing(false).expect(200);
+    await request(app).get(listingUrl).set("Cookie", grant).expect(404);
+    await updateListing(true).expect(200);
+
     const zip = await request(app).get(archive).set("Cookie", admin).buffer(true).parse((response, done) => {
       const chunks: Buffer[] = [];
       response.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -133,6 +144,7 @@ it.skipIf(process.platform !== "linux")("accepts protected guest submissions int
     await remove("inbox", first, grant, "https://other.invalid").expect(403);
     await remove("combined", first).expect(404);
     await remove("inbox", first).expect(204);
+    await request(app).get(listingUrl).set("Cookie", grant).expect(200, { files: [] });
     await request(app).get(archive).set("Cookie", admin).expect(404);
     expect(() => readFileSync(join(root, privateInboxDirectory, id, folder))).toThrow();
     const replacement = await put(folder, grant).expect(201);
