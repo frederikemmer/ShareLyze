@@ -1,3 +1,4 @@
+import { UploadSelection, UploadTransfers, uploadSource, type UploadTransfer } from "./UploadSelection";
 import { TrashSettings } from "./TrashSettings";
 import { DeleteIcon } from "./DeleteIcon";
 import { PublicUpload } from "./PublicUpload";
@@ -319,6 +320,8 @@ function App() {
   const [showUploads, setShowUploads] = useState(false);
   const [contentShare, setContentShare] = useState<Share | null>(null);
   const savedCreateSelection = useRef<Item[]>([]);
+  const [loadingContent, setLoadingContent] = useState(false);
+  const [savingContent, setSavingContent] = useState(false);
   const [shareMode, setShareMode] = useState<"existing" | "upload" | "link" | "inbox">("link");
   const activeSelected = shareMode === "inbox" ? [] : selected.filter(item => (item.sourceId === "sharelyze-uploads") === (shareMode === "upload"));
   const [editLinkExpiry, setEditLinkExpiry] = useState("");
@@ -330,6 +333,8 @@ function App() {
   const linkSlugEdited = useRef(false);
   const shareSlugEdited = useRef(false);
   const [uploading, setUploading] = useState(false);
+  const [transfers, setTransfers] = useState<UploadTransfer[]>([]);
+  const contentBusy = uploading || savingContent || loadingContent;
   const [uploadProgress, setUploadProgress] = useState({ percent: 0, label: "Wird vorbereitet" });
   const [shareSearchOpen, setShareSearchOpen] = useState(false);
   const shareSearchButton = useRef<HTMLButtonElement>(null);
@@ -518,27 +523,32 @@ function App() {
     if (!files?.length || uploading) return;
     const chosen = Array.from(files);
     setUploading(true);
-    let batch = "";
+    setTransfers([]);
     const uploaded: Item[] = [];
+    function updateTransfer(index: number, status: UploadTransfer["status"], percent: number) {
+      setTransfers(current => current.map((entry, position) => position === index ? { ...entry, status, percent } : entry));
+    }
     try {
       const settings = await api<UploadSettings>("/api/settings/uploads");
       const list = chosen.filter(file => !isUploadIgnored(file.webkitRelativePath || file.name,settings));
       let ignored = chosen.length-list.length;
       if (!list.length) {setNotice(`${ignored} Datei(en) gemäß Upload-Filter übersprungen.`);return;}
       if (list.length > 500) throw new Error("Bitte höchstens 500 nicht ausgeschlossene Dateien gleichzeitig hochladen.");
-      const result = await post("/api/uploads", {}) as { id: string };
-      batch = result.id;
+      setTransfers(list.map(file => ({ path: file.webkitRelativePath || file.name, percent: 0, status: "waiting" })));
+      const { id: batch } = await api<{ id: string }>("/api/uploads", { method: "POST", body: "{}" });
       const total = list.reduce((sum, file) => sum + file.size, 0);
       let completed = 0;
       let uploadedCount = 0;
       const started = Date.now();
-      for (const file of list) {
+      for (const [index, file] of list.entries()) {
         const relative = file.webkitRelativePath || file.name;
+        updateTransfer(index, "sending", 0);
         const saved = await new Promise<boolean>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open("PUT", `/api/uploads/${encodeURIComponent(batch)}?path=${encodeURIComponent(relative)}`);
           xhr.setRequestHeader("Content-Type", "application/octet-stream");
           xhr.upload.onprogress = event => {
+            updateTransfer(index, "sending", file.size ? Math.min(100, Math.floor(event.loaded / file.size * 100)) : 100);
             const sent = completed + event.loaded;
             const rate = sent / Math.max((Date.now() - started) / 1000, 0.1);
             const remaining = rate > 0 ? Math.ceil((total - sent) / rate) : 0;
@@ -556,6 +566,7 @@ function App() {
           xhr.send(file);
         });
         completed += file.size;
+        updateTransfer(index, saved ? "saved" : "skipped", 100);
         if (!saved) {ignored++;continue;}
         uploadedCount++;
         const first = relative.split("/")[0];
@@ -565,8 +576,10 @@ function App() {
         else uploaded.push({ ...item, fileCount: 1, totalBytes: file.size });
       }
       addItems(uploaded);
+      setTransfers([]);
       setNotice(`${uploadedCount} Datei(en) hochgeladen und ausgewählt.${ignored ? ` ${ignored} Datei(en) gemäß Upload-Filter übersprungen.` : ""}`);
     } catch (error) {
+      setTransfers(current => current.filter(entry => entry.status === "sending").map(entry => ({ ...entry, status: "failed" })));
       if (uploaded.length) addItems(uploaded);
       setError(`${error instanceof Error ? error.message : "Upload fehlgeschlagen."}${uploaded.length ? " Bereits hochgeladene Dateien bleiben im Upload-Speicher erhalten." : ""}`);
     } finally { setUploading(false); setUploadProgress({ percent: 0, label: "Wird vorbereitet" }); }
@@ -961,10 +974,23 @@ function App() {
                     {editingShare === s.id && <ShareEditor
                       share={s}
                       onChooseContent={() => {
-                        savedCreateSelection.current = selected;
-                        setSelected([]); setShareMode("existing"); setSource(""); setPath("");
-                        setContentShare(s);
-                        if (shareCreateRef.current) { shareCreateRef.current.open = true; shareCreateRef.current.scrollIntoView({behavior:"smooth", block:"start"}); }
+                        if (contentBusy || contentShare) return;
+                        setLoadingContent(true);
+                        void run(async () => {
+                          try {
+                            const items = await api<Item[]>(`/api/shares/${s.id}/items`);
+                            savedCreateSelection.current = selected;
+                            setSelected(items);
+                            setTransfers([]);
+                            setShareMode(items.some(item => item.sourceId === uploadSource) ? "upload" : "existing");
+                            setSource(""); setPath("");
+                            setContentShare(s);
+                            if (shareCreateRef.current) {
+                              shareCreateRef.current.open = true;
+                              shareCreateRef.current.scrollIntoView({ block: "start" });
+                            }
+                          } finally { setLoadingContent(false); }
+                        });
                       }}
                       dateTimeSettings={dateTimeSettings}
                       onError={setError}
@@ -1098,12 +1124,12 @@ function App() {
               <details className="create-panel share-create-panel" ref={shareCreateRef}>
                 <summary>＋ Neue Freigabe</summary>
                 <div className="share-mode-toggle" role="group" aria-label="Art der Freigabe">
-                  {!contentShare && <button type="button" aria-pressed={shareMode === "link"} disabled={uploading} onClick={() => setShareMode("link")}>Kurzlink</button>}
-                  <button type="button" aria-pressed={shareMode === "existing"} disabled={uploading} onClick={() => setShareMode("existing")}>Lokal freigeben</button>
-                  <button type="button" aria-pressed={shareMode === "upload"} disabled={uploading} onClick={() => setShareMode("upload")}>Hochladen</button>
-                  {!contentShare && <button type="button" aria-pressed={shareMode === "inbox"} disabled={uploading} onClick={() => setShareMode("inbox")}>Nur Uploads</button>}
+                  {!contentShare && <button type="button" aria-pressed={shareMode === "link"} disabled={contentBusy} onClick={() => setShareMode("link")}>Kurzlink</button>}
+                  <button type="button" aria-pressed={shareMode === "existing"} disabled={contentBusy} onClick={() => setShareMode("existing")}>Lokal freigeben</button>
+                  <button type="button" aria-pressed={shareMode === "upload"} disabled={contentBusy} onClick={() => setShareMode("upload")}>Hochladen</button>
+                  {!contentShare && <button type="button" aria-pressed={shareMode === "inbox"} disabled={contentBusy} onClick={() => setShareMode("inbox")}>Nur Uploads</button>}
                 </div>
-                {contentShare ? <div className="content-replace-heading"><strong>Inhalt von /{contentShare.slug} ersetzen</strong><span>Die Auswahl ersetzt den bisherigen Inhalt vollständig.</span></div> : shareMode === "link" ? <form className="link-create-form"
+                {contentShare ? <div className="content-replace-heading"><strong>Inhalt von /{contentShare.slug} ändern</strong></div> : shareMode === "link" ? <form className="link-create-form"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void run(async () => {
@@ -1180,15 +1206,31 @@ function App() {
                   <button type="button" className="share-action share-create-cancel" aria-label="Freigabeerstellung abbrechen" title="Abbrechen" disabled={uploading} onClick={() => {if(shareCreateRef.current) {shareCreateRef.current.open = false; shareCreateRef.current.querySelector("summary")?.focus();}}}><X size={18} aria-hidden="true"/></button>
                   </div>
                 </form>}
-                {shareMode === "upload" && <div className="upload-actions">
+                {shareMode === "upload" && <div className="upload-actions share-upload-actions">
                   <details className="upload-menu" ref={uploadMenuRef} onKeyDown={event => {if(event.key === "Escape") {event.preventDefault(); if(uploadMenuRef.current) uploadMenuRef.current.open=false; uploadMenuRef.current?.querySelector("summary")?.focus();}}}>
-                    <summary className="upload-trigger" aria-disabled={uploading} onClick={event => {if(uploading) event.preventDefault();}}>{uploading ? <><svg className="upload-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span role="status">{uploadProgress.label}</span><span className="upload-progress" style={{width: `${uploadProgress.percent}%`}} /></> : <><HardDriveUploadIcon/> Hochladen</>}</summary>
+                    <summary className="upload-trigger" aria-disabled={contentBusy} onClick={event => {if(contentBusy) event.preventDefault();}}>{uploading ? <><svg className="upload-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span role="status">{uploadProgress.label}</span><span className="upload-progress" style={{width: `${uploadProgress.percent}%`}} /></> : <><HardDriveUploadIcon/> Hochladen</>}</summary>
                     <div className="upload-menu-panel">
-                      <label className="upload-picker">Dateien auswählen<input type="file" multiple disabled={uploading} onChange={event => {void uploadFiles(event.currentTarget.files); event.currentTarget.value=""; if(uploadMenuRef.current) uploadMenuRef.current.open=false;}}/></label>
-                      <label className="upload-picker">Ordner auswählen<input type="file" multiple ref={input => input?.setAttribute("webkitdirectory", "")} disabled={uploading} onChange={event => {void uploadFiles(event.currentTarget.files); event.currentTarget.value=""; if(uploadMenuRef.current) uploadMenuRef.current.open=false;}}/></label>
+                      <label className="upload-picker">Dateien auswählen<input type="file" multiple disabled={contentBusy} onChange={event => {void uploadFiles(event.currentTarget.files); event.currentTarget.value=""; if(uploadMenuRef.current) uploadMenuRef.current.open=false;}}/></label>
+                      <label className="upload-picker">Ordner auswählen<input type="file" multiple ref={input => input?.setAttribute("webkitdirectory", "")} disabled={contentBusy} onChange={event => {void uploadFiles(event.currentTarget.files); event.currentTarget.value=""; if(uploadMenuRef.current) uploadMenuRef.current.open=false;}}/></label>
                     </div>
                   </details>
                 </div>}
+                {shareMode === "upload" && transfers.length > 0 && <UploadTransfers transfers={transfers} />}
+                {shareMode === "upload" && activeSelected.length > 0 && <UploadSelection
+                  key={contentShare?.id ?? "new"}
+                  items={activeSelected}
+                  disabled={contentBusy}
+                  browse={async path => (await api<{ entries: Entry[] }>(`/api/sources/${uploadSource}/browse?path=${encodeURIComponent(path)}`)).entries}
+                  replace={(path, replacements) => {
+                    const remaining = selected.filter(item => item.sourceId !== uploadSource || (item.path !== path && !item.path.startsWith(`${path}/`)));
+                    if (remaining.length + replacements.length > 500) {
+                      setError("Diese Änderung würde mehr als 500 Elemente auswählen. Entferne stattdessen einen größeren Ordner.");
+                      return;
+                    }
+                    setError("");
+                    setSelected([...remaining, ...replacements]);
+                  }}
+                />}
                 {shareMode === "existing" && !source && <ul className="file-list source-list" aria-label="Verfügbare Speicherquellen">
                   {sources.filter(item => item.id !== "sharelyze-uploads").map((item) => <li key={item.id}>
                     <button type="button" className="source-open" onClick={() => { setSource(item.id); setPath(""); }}><Folder size={16} aria-hidden="true" />{item.name}</button>
@@ -1239,14 +1281,27 @@ function App() {
                     </ul>
                   </>
                 )}
-                {shareMode !== "link" && activeSelected.length > 0 && <ul className="selected-pills" aria-label="Ausgewählte Dateien und Ordner">
+                {shareMode === "existing" && activeSelected.length > 0 && <ul className="selected-pills" aria-label="Ausgewählte Dateien und Ordner">
                   {activeSelected.map((item) => <SelectedItem key={`${item.sourceId}/${item.path}`} item={item} sourceName={sources.find(source => source.id === item.sourceId)?.name ?? item.sourceId} onRemove={() => setSelected(current => current.filter(entry => entry.sourceId !== item.sourceId || entry.path !== item.path))}/>)}
                 </ul>}
-                {contentShare && <div className="content-replace-actions"><button type="button" disabled={!activeSelected.length || uploading} onClick={() => void run(async () => {
-                  await api(`/api/shares/${contentShare.id}`, {method:"PATCH",body:JSON.stringify({items:activeSelected})});
-                  await refresh(); setSelected(savedCreateSelection.current); setContentShare(null); if (shareCreateRef.current) shareCreateRef.current.open = false;
-                  setNotice("Freigabeinhalt aktualisiert.", `share:${contentShare.id}`);
-                })}>Inhalt ersetzen</button><button type="button" className="secondary" disabled={uploading} onClick={() => {setSelected(savedCreateSelection.current); setContentShare(null); if (shareCreateRef.current) shareCreateRef.current.open = false;}}>Abbrechen</button></div>}
+                {contentShare && <div className="content-replace-actions">
+                  <button type="button" disabled={contentBusy || (!selected.length && !contentShare.allow_upload)} onClick={() => {
+                    setSavingContent(true);
+                    void run(async () => {
+                      try {
+                        await api(`/api/shares/${contentShare.id}`, { method: "PATCH", body: JSON.stringify({ items: selected }) });
+                        setSelected(savedCreateSelection.current); setContentShare(null); setTransfers([]);
+                        if (shareCreateRef.current) shareCreateRef.current.open = false;
+                        await refresh();
+                        setNotice("Freigabeinhalt aktualisiert.", `share:${contentShare.id}`);
+                      } finally { setSavingContent(false); }
+                    });
+                  }}>Inhalt speichern</button>
+                  <button type="button" className="secondary" disabled={contentBusy} onClick={() => {
+                    setSelected(savedCreateSelection.current); setContentShare(null); setTransfers([]);
+                    if (shareCreateRef.current) shareCreateRef.current.open = false;
+                  }}>Abbrechen</button>
+                </div>}
               </details>
             </section>
             <section id="qrcodes" hidden={view !== "qrcodes"}>

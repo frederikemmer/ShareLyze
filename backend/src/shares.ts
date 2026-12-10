@@ -213,6 +213,16 @@ export function sharesRouter(
         .all(),
     });
   });
+  router.get("/api/shares/:id/items", admin, (req, res) => {
+    if (!db.prepare("SELECT 1 FROM shares WHERE id=? AND deleted_at IS NULL").get(req.params.id)) {
+      res.sendStatus(404);
+      return;
+    }
+    res.json(db.prepare(
+      "SELECT source_id AS sourceId, relative_path AS path, kind FROM share_items WHERE share_id=? ORDER BY rowid",
+    ).all(req.params.id));
+  });
+
   router.post("/api/shares/:id/password", admin, copyLimit, (req, res) => {
     const row = db.prepare("SELECT password_hash,password_encrypted FROM shares WHERE id=? AND deleted_at IS NULL").get(req.params.id) as {password_hash:string|null;password_encrypted:string|null}|undefined;
     if (!row?.password_hash) { res.sendStatus(404); return; }

@@ -2042,3 +2042,20 @@ label.share-upload-option {
   .trash-dates { grid-row: 2; grid-column: 1 / -1; }
   .trash-row .managed-actions { grid-row: 1; grid-column: 2; }
 }
+
+.share-create-panel .share-upload-actions { margin-block: 8px; }
+.upload-file-list, .upload-file-list ul { list-style: none; padding: 0; margin: 0; }
+.upload-file-list { margin-block: 6px 10px; font-size: .84rem; }
+.upload-file-list li { margin: 0; }
+.upload-file-list ul { padding-inline-start: .8rem; border-inline-start: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.upload-file-row { display: flex; align-items: center; gap: .4rem; min-height: 26px; }
+.upload-file-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.upload-file-row > svg, .upload-folder svg { flex: none; }
+.upload-file-row progress { width: clamp(2rem, 15vw, 8rem); accent-color: var(--accent, #1b998b); }
+.upload-file-row small { flex: none; }
+.upload-folder { position: relative; }
+.upload-folder summary { min-height: 26px; padding: 4px 2rem 4px 0; cursor: pointer; overflow-wrap: anywhere; }
+.upload-folder summary svg { vertical-align: text-bottom; margin-inline: .25rem .4rem; }
+.upload-folder > button { position: absolute; inset-block-start: 0; inset-inline-end: 0; }
+.upload-file-list .share-action { display: grid; place-items: center; flex: none; width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.upload-file-list .share-action:is(:hover, :focus-visible) { background: rgba(27, 129, 117, .12); }
