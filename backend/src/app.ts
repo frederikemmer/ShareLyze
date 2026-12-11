@@ -1,5 +1,6 @@
 import { trashRouter } from "./trash-routes";
 import { campaignQuery } from "../../shared/telemetry";
+import { defaultLanguage, savedLanguage, supportedLanguage } from "../../shared/i18n";
 import { getUploadSettings } from "./upload-settings";
 import { validateUploadSettings } from "../../shared/upload-filter";
 import { getRetention, getSavedRetention, validateRetention } from "./retention";
@@ -151,6 +152,15 @@ export function createApp({
           .prepare("SELECT expires_at FROM sessions WHERE token_hash = ?")
           .get(hashSessionToken(value)) as { expires_at: string } | undefined)
       : undefined;
+  const isAuthenticated = (req: Request) => sessionIsValid(findSession(token(req)));
+  const getGuestLanguage = () => {
+    const row = db.prepare("SELECT value FROM settings WHERE key='guest_language'").get() as { value: string } | undefined;
+    return row?.value === "de" ? "de" : defaultLanguage;
+  };
+  const requestLanguage = (req: Request, authenticated = isAuthenticated(req), guestLanguage = getGuestLanguage()) =>
+    (authenticated ? savedLanguage(req.headers.cookie ?? "") : undefined) ??
+    req.acceptsLanguages().map(supportedLanguage).find(Boolean) ?? guestLanguage;
+
   function requireAdmin(req: Request, res: Response, next: NextFunction) {
     const session = findSession(token(req));
     if (!sessionIsValid(session)) {
@@ -183,11 +193,9 @@ export function createApp({
     const configured = Boolean(
       db.prepare("SELECT id FROM admins WHERE id=1").get(),
     );
-    const session = findSession(token(req));
-    res.json({
-      configured,
-      authenticated: sessionIsValid(session),
-    });
+    const authenticated = isAuthenticated(req);
+    const guestLanguage = getGuestLanguage();
+    res.json({ configured, authenticated, guestLanguage, language: requestLanguage(req, authenticated, guestLanguage) });
   });
   app.post("/api/auth/setup", rateLimit("setup"), async (req, res) => {
     if (db.prepare("SELECT id FROM admins WHERE id=1").get()) {
@@ -350,10 +358,19 @@ export function createApp({
     try {res.json(await previewCache.clean(getRetention(db).previewDays,true));}
     catch {res.status(409).json({error:"Preview cache busy"});}
   });
+  app.put("/api/settings/guest-language", requireAdmin, (req, res) => {
+    const language: unknown = req.body?.language;
+    if (language !== "de" && language !== "en") {
+      res.status(400).json({ error: "Invalid language" });
+      return;
+    }
+    db.prepare("INSERT INTO settings(key,value) VALUES('guest_language',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(language);
+    res.json({ language });
+  });
   app.get("/api/settings/datetime", requireAdmin, (_req, res) => res.json(getDateTimeSettings(db)));
   app.put("/api/settings/datetime", requireAdmin, (req, res) => {
     let settings;
-    try { settings = validateDateTimeSettings(req.body); } catch {res.status(400).json({error:"Invalid date/time settings"});return;}
+    try { settings = validateDateTimeSettings(req.body, getDateTimeSettings(db).guestTimeFormat); } catch {res.status(400).json({error:"Invalid date/time settings"});return;}
     db.prepare("INSERT INTO settings(key,value) VALUES('date_time_defaults',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(settings));
     res.json(settings);
   });
@@ -484,7 +501,7 @@ export function createApp({
   });
   app.use(trashRouter(db, requireAdmin));
   app.use(analyticsRouter(db,requireAdmin,geoIp,publicOrigin));
-  const access = linkAccess(db,geoIp);
+  const access = linkAccess(db, geoIp, requestLanguage);
   app.get("/r/:slug", access.open);
   app.post("/api/link-access/:slug", rateLimit("link-unlock"), express.urlencoded({ extended: false, limit: "4kb" }), access.unlock);
   if (uploadRoot) app.use(uploadsRouter(uploadRoot, requireAdmin, db));

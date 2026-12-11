@@ -2,6 +2,7 @@ import english from "./messages.en.json";
 
 export type Language = "de" | "en";
 export type Message = keyof typeof english;
+export const defaultLanguage: Language = "en";
 export const languageCookie = "sharelyze_language";
 
 export function supportedLanguage(locale: string): Language | undefined {

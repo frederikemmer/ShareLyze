@@ -1,24 +1,23 @@
-import { savedLanguage, supportedLanguage, translate, type Message } from "../../shared/i18n";
+import { translate, type Language, type Message } from "../../shared/i18n";
 import { campaignQuery } from "../../shared/telemetry";
 import type { Request, Response, RequestHandler } from "express";
 import type Database from "better-sqlite3";
 import { verifyPassword } from "./auth";
 import { recordEvent } from "./analytics";
-import { GeoIpService } from "./geoip";
+import type { GeoIpService } from "./geoip";
 
 export function validateLinkProtection(body: Record<string, unknown>) {
   if (body.password !== undefined && (typeof body.password !== "string" || Buffer.byteLength(body.password) > 1024)) throw new Error("Invalid password");
   if (body.expiresAt !== undefined && body.expiresAt !== null && (typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt)) || Date.parse(body.expiresAt) <= Date.now())) throw new Error("Invalid expiry");
 }
-export function linkAccess(db: Database.Database, geoIp = new GeoIpService()) {
+export function linkAccess(db: Database.Database, geoIp: GeoIpService, requestLanguage: (req: Request) => Language) {
   const find = (slug: string) => db.prepare("SELECT id,slug,target_url,password_hash FROM links WHERE (slug=? OR (case_sensitive=0 AND slug=? COLLATE NOCASE)) AND target_url IS NOT NULL AND deleted_at IS NULL AND active=1 AND (expires_at IS NULL OR expires_at>?)").get(slug, slug, new Date().toISOString()) as {id: string; slug: string; target_url: string; password_hash: string | null} | undefined;
   const redirect = (req: Request, res: Response, link: NonNullable<ReturnType<typeof find>>) => {
     recordEvent(db,req,{linkId:link.id,type:"redirect"},geoIp);
     res.redirect(302, link.target_url);
   };
   const prompt = (req: Request, res: Response, slug: string, invalid = false, query:Record<string,unknown> = {}) => {
-    const language = savedLanguage(req.headers.cookie ?? "") ||
-      req.acceptsLanguages().map(supportedLanguage).find(Boolean) || "de";
+    const language = requestLanguage(req);
     const text = (message: Message) => translate(language, message);
     const action = `/api/link-access/${encodeURIComponent(slug)}${campaignQuery(query).replace(/&/g,"&amp;")}`;
     res.vary("Accept-Language").vary("Cookie").set("Content-Language", language)

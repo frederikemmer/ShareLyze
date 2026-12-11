@@ -966,16 +966,6 @@ input:invalid:not(:placeholder-shown) {
   gap: 8px;
   margin-left: auto;
 }
-.language-select:not(.inline) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.language-select select {
-  font-size: .8rem;
-  padding-inline: 5px;
-}
-.mobile-menu-panel .language-select { padding: 6px 9px; }
 @media (max-width: 720px) {
   .admin-header .app-version { display: none; }
 }
@@ -1091,6 +1081,16 @@ input:invalid:not(:placeholder-shown) {
 }
 .account-menu summary::-webkit-details-marker {
   display: none;
+}
+.account-menu summary.login-trigger {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding-inline: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 .account-popover {
   position: absolute;

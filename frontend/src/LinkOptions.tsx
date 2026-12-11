@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { RegionDateTimeInput } from "./RegionDateTimeInput";
-import { browserDateTime } from "./RegionTimeSettings";
+import { browserDateTime } from "./TimeFormatSettings";
 import type { DateTimeSettings } from "../../backend/src/date-time-settings";
 import { X } from "lucide-react";
 import { resolvedDateTime } from "./date-time";

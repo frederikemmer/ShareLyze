@@ -5,7 +5,8 @@ import { PublicUpload } from "./PublicUpload";
 import { SettingsItem, SettingsLayout } from "./SettingsLayout";
 import { GeoIpSettings } from "./GeoIpSettings";
 import { UploadSettings as UploadFilterSettings } from "./UploadSettings";
-import { setLanguage, t, useLanguage } from "./i18n";
+import { defaultLanguage, type Language } from "../../shared/i18n";
+import { applyLanguage, setLanguage, t, useLanguage } from "./i18n";
 import { startPublicTelemetry,publicCampaignQuery,reportPublicResourceError,withPublicVisit } from "./public-telemetry";
 import { isUploadIgnored, type UploadSettings } from "../../shared/upload-filter";
 import { StorageSettings } from "./StorageSettings";
@@ -13,8 +14,8 @@ import { TrustedProxySettings } from "./TrustedProxySettings";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
-import { RegionTimeSettings, browserDateTime } from "./RegionTimeSettings";
-import type { DateTimeSettings } from "../../backend/src/date-time-settings";
+import { TimeFormatSettings, browserDateTime } from "./TimeFormatSettings";
+import type { DateTimePreferences, DateTimeSettings, TimeFormat } from "../../backend/src/date-time-settings";
 import { SettingsSection } from "./SettingsSection";
 import { SlugDefaults } from "./SlugDefaults";
 import { LinkOptions, ProtectionIcon } from "./LinkOptions";
@@ -28,7 +29,7 @@ import {
   BarChart3, CircleAlert, QrCode,
   Download, Eye, CalendarDays, Inbox,
   File, Files, Image as ImageIcon, LayoutGrid, List, ListCollapse, ChevronDown, ChevronLeft, ChevronRight, Film,
-  Folder, Languages,
+  Folder,
   Link2,
   LockKeyhole,
   LogOut,
@@ -307,12 +308,16 @@ function ShareEditor({
     </>
   );
 }
-function LanguageSelect() {
-  const language = useLanguage();
-  return <label className="language-select">
-    <Languages size={16} aria-hidden="true" />
-    <select aria-label={t("Sprache")} value={language}
-      onChange={event => setLanguage(event.target.value === "en" ? "en" : "de")}>
+function LanguageSelect({ label, value, onChange, disabled }: {
+  label: string;
+  value: Language;
+  onChange: (language: Language) => void;
+  disabled?: boolean;
+}) {
+  return <label className="compact-field">
+    <span>{label}</span>
+    <select value={value} disabled={disabled}
+      onChange={event => onChange(event.target.value === "en" ? "en" : "de")}>
       <option value="de" lang="de">Deutsch</option>
       <option value="en" lang="en">English</option>
     </select>
@@ -320,7 +325,9 @@ function LanguageSelect() {
 }
 
 function App() {
-  useLanguage();
+  const language = useLanguage();
+  const [guestLanguage, setGuestLanguage] = useState(defaultLanguage);
+  const [savingGuestLanguage, setSavingGuestLanguage] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const [status, setStatus] = useState<{
@@ -363,7 +370,8 @@ function App() {
   const activeSelected = shareMode === "inbox" ? [] : selected.filter(item => (item.sourceId === "sharelyze-uploads") === (shareMode === "upload"));
   const [editLinkExpiry, setEditLinkExpiry] = useState("");
   const [editLinkPassword, setEditLinkPassword] = useState<string | undefined>(undefined);
-  const [dateTimeSettings, setDateTimeSettings] = useState<DateTimeSettings>(browserDateTime);
+  const [dateTimePreferences, setDateTimePreferences] = useState<DateTimePreferences>(browserDateTime);
+  const dateTimeSettings: DateTimeSettings = { region: "auto", timeFormat: dateTimePreferences.timeFormat };
   const dateLocale = resolvedDateTime(dateTimeSettings, navigator.language).locale;
   const [linkExpiry, setLinkExpiry] = useState("");
   const [linkPassword, setLinkPassword] = useState("");
@@ -405,6 +413,8 @@ function App() {
       locked: boolean;
       telemetry?:string;
       title?: string;
+      expiresAt?: string;
+      guestTimeFormat?: TimeFormat;
       upload?: { filter: UploadSettings; showUploads: boolean } | null;
       items?: { id: string; name: string; kind: string }[];
     } | null>(null),
@@ -461,10 +471,13 @@ function App() {
     return () => window.removeEventListener("hashchange", syncView);
   }, []);
   async function refresh() {
-    const s = await api<{ configured: boolean; authenticated: boolean }>(
+    const s = await api<{ configured: boolean; authenticated: boolean; language: Language; guestLanguage: Language }>(
       "/api/auth/status",
     );
+    if (s.language) applyLanguage(s.language);
+    if (s.guestLanguage) setGuestLanguage(s.guestLanguage);
     setStatus(s);
+    if (publicSlug) return;
     if (s.authenticated) {
       const [a, b, c, d, settings, proposedLink, proposedShare] = await Promise.all([
         api<{ sources: Source[] }>("/api/sources"),
@@ -488,6 +501,20 @@ function App() {
       setDefaultOrigin(settings.defaultOrigin);
     }
   }
+  async function saveGuestLanguage(next: Language) {
+    setSavingGuestLanguage(true);
+    try {
+      const response = await fetch("/api/settings/guest-language", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: next }),
+      });
+      if (!response.ok) throw new Error(t("Standardsprache konnte nicht gespeichert werden."));
+      setGuestLanguage(next);
+    } finally {
+      setSavingGuestLanguage(false);
+    }
+  }
   async function copyLinkPassword(link: Link | Share) {
     if(link.has_copyable_password === undefined) throw new Error(t("Das Backend läuft noch mit einem älteren Stand. Bitte den Entwicklungsserver neu starten."));
     if(!link.has_copyable_password) throw new Error(t("Dieses Passwort bitte einmal neu setzen, damit es kopiert werden kann."));
@@ -507,7 +534,7 @@ function App() {
       setPage(await api(`/api/public/${encodeURIComponent(publicSlug)}?${publicCampaignQuery()}`));
   }
   useEffect(() => {
-    const timer=setTimeout(() => {(publicSlug ? loadPage() : refresh()).catch((e) => setError(e.message));},0);
+    const timer=setTimeout(() => {(publicSlug ? Promise.all([refresh(), loadPage()]) : refresh()).catch((e) => setError(e.message));},0);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
@@ -766,7 +793,6 @@ function App() {
           </a>
         </div>
         <div className="header-controls">
-          <LanguageSelect />
           {!publicSlug && status?.configured && (
             <nav className="header-nav" aria-label={status.authenticated ? t("Hauptnavigation") : t("Konto")}>
               {status.authenticated && <>
@@ -817,11 +843,12 @@ function App() {
                 }}
               >
                 <summary
-                  className="header-nav-item"
-                  aria-label={status.authenticated ? t("Kontomenü") : t("Anmelden")}
+                  className={status.authenticated ? "header-nav-item" : "header-nav-item login-trigger"}
+                  aria-label={status.authenticated ? t("Kontomenü") : undefined}
                   title={status.authenticated ? t("Konto") : t("Anmelden")}
                 >
                   <UserRound size={18} aria-hidden="true" />
+                  {!status.authenticated && <span>{t("Anmelden")}</span>}
                 </summary>
                 {status.authenticated ? (
                   <div className="account-popover">
@@ -870,7 +897,6 @@ function App() {
             ["qrcodes", t("QR-Codes"), QrCode],
             ["statistiken", t("Statistiken"), BarChart3], ["einstellungen", t("Einstellungen"), Settings],
           ] as const).map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-current={view === id ? "page" : undefined} onClick={(event) => { event.currentTarget.closest("details")!.open = false; setError(""); setNotice(""); }}><Icon size={18} aria-hidden="true" />{label}</a>)}
-          <LanguageSelect />
           <button type="button" onClick={(event) => { event.currentTarget.closest("details")!.open = false; void run(async () => { await post("/api/auth/logout", {}); await refresh(); }); }}><LogOut size={18} aria-hidden="true" />{t("Abmelden")}</button>
         </nav>
       </details>}
@@ -911,6 +937,7 @@ function App() {
                 <h1>{page.title}</h1>
                 {!!page.items?.length && <a className="button public-download" href={withPublicVisit(`/api/public/${encodeURIComponent(publicSlug)}/zip`,page.telemetry)}><Download size={18} aria-hidden="true" /> {t("Herunterladen")}</a>}
               </div>
+              {page.expiresAt && <p>{t("Ablauf: {0}", formatTimestamp(page.expiresAt, { region: "auto", timeFormat: page.guestTimeFormat ?? "auto" }, navigator.language))}</p>}
               {page.upload && <PublicUpload slug={publicSlug} filter={page.upload.filter} showUploads={page.upload.showUploads} />}
               {!page.items?.length && !page.upload && <p>{t("Diese Freigabe enthält keine Dateien.")}</p>}
               {folder && <nav className="breadcrumbs public-breadcrumbs" aria-label={t("Ordnerpfad")}>
@@ -1422,7 +1449,18 @@ function App() {
                   <SettingsItem id="trash"><TrashSettings request={api} dateTimeSettings={dateTimeSettings} onChanged={refresh} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:trash")}/></SettingsItem>
                   <StorageSettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:storage")}/>
                 </>}
-                display={<SettingsItem id="region"><RegionTimeSettings value={dateTimeSettings} onChange={setDateTimeSettings} notify={(message,error)=>error ? setError(message) : setNotice(message,"settings:datetime")}/></SettingsItem>}
+                display={<>
+                  <SettingsItem id="language">
+                    <SettingsSection title={t("Sprache")} help={t("Gäste sehen die erste unterstützte Sprache ihres Browsers. Ohne passende Browsersprache gilt diese Einstellung.")}>
+                      <div className="region-settings">
+                        <LanguageSelect label={t("Oberflächensprache")} value={language} onChange={setLanguage} />
+                        <LanguageSelect label={t("Standardsprache für Gäste")} value={guestLanguage} disabled={savingGuestLanguage}
+                          onChange={next => void run(() => saveGuestLanguage(next))} />
+                      </div>
+                    </SettingsSection>
+                  </SettingsItem>
+                  <SettingsItem id="time-format"><TimeFormatSettings value={dateTimePreferences} onChange={setDateTimePreferences} notify={(message,error)=>error ? setError(message) : setNotice(message,"settings:datetime")}/></SettingsItem>
+                </>}
               />
             </section>
           </div>

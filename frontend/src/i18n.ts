@@ -1,10 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { languageCookie, savedLanguage, supportedLanguage, translate, type Language, type Message } from "../../shared/i18n";
+import { defaultLanguage, languageCookie, supportedLanguage, translate, type Language, type Message } from "../../shared/i18n";
 
 let language: Language = typeof document === "undefined" ? "de" :
-  savedLanguage(document.cookie) ??
-  (navigator.languages ?? [navigator.language]).map(supportedLanguage).find(Boolean) ??
-  "de";
+  (navigator.languages ?? [navigator.language]).map(supportedLanguage).find(Boolean) ?? defaultLanguage;
 
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
@@ -17,10 +15,14 @@ export function useLanguage() { return useSyncExternalStore(subscribe, getLangua
 if (typeof document !== "undefined") document.documentElement.lang = language;
 
 export function setLanguage(next: Language) {
+  document.cookie = `${languageCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  applyLanguage(next);
+}
+
+export function applyLanguage(next: Language) {
   if (next === language) return;
   language = next;
   document.documentElement.lang = next;
-  document.cookie = `${languageCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
   for (const listener of listeners) listener();
 }
 

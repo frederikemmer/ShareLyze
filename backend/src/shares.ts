@@ -1,4 +1,5 @@
 import { encryptLinkPassword, decryptLinkPassword } from "./password-vault";
+import { getDateTimeSettings } from "./date-time-settings";
 import { verifiedTail } from "./verified-stream";
 import { observeTransfer,errorCode,diagnose } from "./transfer-observer";
 import { createVisit,getVisit,previousTransferAttempt } from "./visits";
@@ -703,6 +704,7 @@ export function sharesRouter(
       locked: false,
       telemetry:visit.token,
       title: String(req.params.slug),
+      ...(share.expires_at ? { expiresAt: share.expires_at, guestTimeFormat: getDateTimeSettings(db).guestTimeFormat } : {}),
       upload: uploadsAvailable && share.allow_upload ? { filter: getUploadSettings(db), showUploads: !!share.show_uploads } : null,
       items: items(share.id).map((i) => ({
         id: i.id,

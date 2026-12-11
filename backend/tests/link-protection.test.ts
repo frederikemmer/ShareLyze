@@ -17,17 +17,29 @@ it("enforces expiry and password on both redirect paths without revealing the ta
  await create({url:"https://example.org/secret",expiresAt:"2000-01-01"}).expect(400);
  const made = await create({slug:"protected",url:"https://example.org/secret",password:"x",expiresAt:new Date(Date.now()+3600000).toISOString()}).expect(201);
  for (const path of ["/protected","/r/protected"]) {
- const response = await request(app).get(path).expect(200);
- expect(response.text).toContain("Passwort eingeben"); expect(response.text).not.toContain("https://example.org/secret"); expect(response.headers.location).toBeUndefined();
+ const response = await request(app).get(path).expect(200).expect("Content-Language","en");
+ expect(response.text).toContain("Enter password"); expect(response.text).not.toContain("https://example.org/secret"); expect(response.headers.location).toBeUndefined();
  }
+ await request(app).get("/api/auth/status").set("Accept-Language","fr").expect(200)
+   .expect(({body}) => expect(body).toMatchObject({language:"en",guestLanguage:"en"}));
+ await request(app).put("/api/settings/guest-language").set("Origin",origin).send({language:"de"}).expect(401);
+ await request(app).put("/api/settings/guest-language").set("Origin",origin).set("Cookie",cookie).send({language:"fr"}).expect(400);
+ await request(app).put("/api/settings/guest-language").set("Origin",origin).set("Cookie",cookie).send({language:"de"}).expect(200);
+ await request(app).get("/api/auth/status").set("Accept-Language","fr").set("Cookie","sharelyze_language=en").expect(200)
+   .expect(({body}) => expect(body).toMatchObject({language:"de",guestLanguage:"de"}));
+ await request(app).get("/api/auth/status").set("Accept-Language","en-US, de;q=0.8").expect(200)
+   .expect(({body}) => expect(body).toMatchObject({language:"en",guestLanguage:"de"}));
+ await request(app).get("/protected").set("Accept-Language","fr").set("Cookie","sharelyze_language=en")
+   .expect(200).expect("Content-Language","de");
  const english = await request(app).get("/protected").set("Accept-Language","fr, en-US;q=0.9").expect(200).expect("Content-Language","en");
  expect(english.text).toContain("Enter password");
- const german = await request(app).get("/r/protected").set("Accept-Language","en").set("Cookie","sharelyze_language=de").expect(200).expect("Content-Language","de");
+ const german = await request(app).get("/r/protected").set("Accept-Language","en")
+   .set("Cookie",cookie.split(";")[0] + "; sharelyze_language=de").expect(200).expect("Content-Language","de");
  expect(german.text).toContain("Passwort eingeben");
  expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='redirect'").get()).toEqual({n:0});
  await request(app).post("/api/link-access/protected").set("Origin","https://evil.test").type("form").send({password:"x"}).expect(403);
  const wrong = await request(app).post("/api/link-access/protected").set("Origin",origin)
-   .set("Cookie","sharelyze_language=en").type("form").send({password:"wrong"}).expect(401).expect("Content-Language","en");
+   .set("Accept-Language","en").type("form").send({password:"wrong"}).expect(401).expect("Content-Language","en");
  expect(wrong.text).toContain("Incorrect password.");
  await request(app).post("/api/link-access/protected").set("Origin",origin).type("form").send({password:"x"}).expect(302).expect("Location","https://example.org/secret");
  const listing = await request(app).get("/api/links").set("Cookie",cookie).expect(200);

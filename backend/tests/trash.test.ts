@@ -42,7 +42,7 @@ it("restores protected links and shares, and releases a slug only after trash pu
     expect(listed.text).not.toContain(password);
     await post(`${trash}/${link.id}/restore`).expect(204);
     await post(`${trash}/${shareLink.id}/restore`).expect(204);
-    expect((await api.get("/r/Archive").expect(200)).text).toContain("Passwort eingeben");
+    expect((await api.get("/r/Archive").set("Accept-Language","de").expect(200)).text).toContain("Passwort eingeben");
     expect((await api.get("/api/public/Eingang").expect(200)).body.locked).toBe(true);
     await remove(`${trash}/${link.id}`).expect(404);
     await remove(`/api/links/${link.id}`).expect(204);

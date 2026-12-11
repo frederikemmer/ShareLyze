@@ -23,7 +23,8 @@ const categories = [
     ["cache", "Vorschau-Cache", "Vorschauen vorbereiten", "Cache leeren"],
   ] },
   { title: "Darstellung", icon: Globe, items: [
-    ["region", "Region und Zeitformat", "Region", "Zeitformat"],
+    ["language", "Sprache", "Oberflächensprache", "Standardsprache für Gäste"],
+    ["time-format", "Zeitformat", "Zeitformat der Verwaltung", "Standardzeitformat für Gäste"],
   ] },
 ] as const satisfies readonly {
   title: Message;
