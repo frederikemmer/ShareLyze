@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import QRCode from "qrcode";
 import { campaignQuery, type Campaign } from "../../shared/telemetry";
 
@@ -7,14 +8,14 @@ export const defaultQrDesign: QrDesign = { correction: "H", foreground: "#000000
 const escapeXml = (value: string) => value.replace(/[<>&"']/g, char => ({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&apos;"}[char]!));
 export function qrLink(origin: string, slug: string, campaign: Campaign) {
   const url = new URL("/" + encodeURIComponent(slug), origin);
-  if(!["http:","https:"].includes(url.protocol)) throw new Error("Ungültige öffentliche Linkadresse.");
+  if(!["http:","https:"].includes(url.protocol)) throw new Error(t("Ungültige öffentliche Linkadresse."));
   url.search = campaignQuery(campaign).slice(1);
   return url.toString();
 }
 export function directQrLink(value: string): string {
   let url: URL;
-  try {url=new URL(value.trim());} catch {throw new Error("Bitte eine vollständige HTTP- oder HTTPS-Adresse eingeben.");}
-  if(!["http:","https:"].includes(url.protocol) || url.username || url.password) throw new Error("Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten eingeben.");
+  try {url=new URL(value.trim());} catch {throw new Error(t("Bitte eine vollständige HTTP- oder HTTPS-Adresse eingeben."));}
+  if(!["http:","https:"].includes(url.protocol) || url.username || url.password) throw new Error(t("Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten eingeben."));
   return url.href;
 }
 function luminance(hex: string) {
@@ -22,16 +23,16 @@ function luminance(hex: string) {
   return rgb[0]*.2126 + rgb[1]*.7152 + rgb[2]*.0722;
 }
 export function qrSvg(url: string, design: QrDesign): string {
-  if(!/^#[a-f0-9]{6}$/i.test(design.foreground) || !/^#[a-f0-9]{6}$/i.test(design.background)) throw new Error("Bitte gültige Farben wählen.");
+  if(!/^#[a-f0-9]{6}$/i.test(design.foreground) || !/^#[a-f0-9]{6}$/i.test(design.background)) throw new Error(t("Bitte gültige Farben wählen."));
   const dark = luminance(design.foreground), light = luminance(design.background);
-  if((light+.05)/(dark+.05) < 4.5) throw new Error("Bitte dunklere QR-Punkte oder einen helleren Hintergrund wählen (Kontrast mindestens 4,5:1).");
-  if(design.logo && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(design.logo)) throw new Error("Ungültiges Logo.");
-  if (!Number.isFinite(design.logoSize) || design.logoSize < 8 || design.logoSize > 18) throw new Error("Ungültige Logogröße.");
+  if((light+.05)/(dark+.05) < 4.5) throw new Error(t("Bitte dunklere QR-Punkte oder einen helleren Hintergrund wählen (Kontrast mindestens 4,5:1)."));
+  if(design.logo && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(design.logo)) throw new Error(t("Ungültiges Logo."));
+  if (!Number.isFinite(design.logoSize) || design.logoSize < 8 || design.logoSize > 18) throw new Error(t("Ungültige Logogröße."));
   const correction = design.correction ?? "H";
-  if(!["L","M","Q","H"].includes(correction)) throw new Error("Ungültige Fehlerkorrektur.");
+  if(!["L","M","Q","H"].includes(correction)) throw new Error(t("Ungültige Fehlerkorrektur."));
   let matrix: ReturnType<typeof QRCode.create>["modules"];
   try {matrix=QRCode.create(url,{errorCorrectionLevel:correction}).modules;}
-  catch {throw new Error("Der Link ist zu lang für einen QR-Code. Bitte kürze die Kampagnenangaben.");}
+  catch {throw new Error(t("Der Link ist zu lang für einen QR-Code. Bitte kürze die Kampagnenangaben."));}
   const n = matrix.size, margin = design.frame ? 5 : 4, width = n+margin*2, caption = design.label.trim().slice(0,60), height = width+(caption ? 8 : 0);
   // One filled path avoids antialiasing seams between neighbouring modules.
   // Round only exposed corners; functional modules keep their square geometry.
@@ -56,7 +57,7 @@ export function qrSvg(url: string, design: QrDesign): string {
 }
 export const svgDataUrl = (svg: string) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 export async function qrRaster(svg: string, width: number, format: "png" | "jpg"): Promise<Blob> {
-  if(![512,1024,2048,4096].includes(width)) throw new Error("Ungültige Exportgröße.");
+  if(![512,1024,2048,4096].includes(width)) throw new Error(t("Ungültige Exportgröße."));
   const image = new Image();
   image.src = svgDataUrl(svg);
   await image.decode();
@@ -69,17 +70,17 @@ export async function qrRaster(svg: string, width: number, format: "png" | "jpg"
 /** Reject active content, external references and CSS escape tricks before rasterizing SVG. */
 export function safeLogoSvg(text: string): string {
   const clean=text.replace(/^\uFEFF/,"").replace(/^\s*<\?xml\s[^?]*\?>/i,"");
-  if(/<!|<\?|@import|\\/i.test(clean)) throw new Error("SVG enthält nicht unterstützte Inhalte.");
+  if(/<!|<\?|@import|\\/i.test(clean)) throw new Error(t("SVG enthält nicht unterstützte Inhalte."));
   const doc=new DOMParser().parseFromString(clean,"image/svg+xml"), root=doc.documentElement;
-  if(root.localName!=="svg" || root.namespaceURI!=="http://www.w3.org/2000/svg" || doc.querySelector("parsererror")) throw new Error("Ungültige SVG-Datei.");
+  if(root.localName!=="svg" || root.namespaceURI!=="http://www.w3.org/2000/svg" || doc.querySelector("parsererror")) throw new Error(t("Ungültige SVG-Datei."));
   const denied=new Set(["script","style","foreignobject","iframe","object","embed","image","audio","video","animate","animatemotion","animatetransform","set"]);
   for(const el of [root,...Array.from(root.querySelectorAll("*"))]) {
-    if(el.namespaceURI!=="http://www.w3.org/2000/svg" || denied.has(el.localName.toLowerCase())) throw new Error("SVG enthält nicht unterstützte Inhalte.");
+    if(el.namespaceURI!=="http://www.w3.org/2000/svg" || denied.has(el.localName.toLowerCase())) throw new Error(t("SVG enthält nicht unterstützte Inhalte."));
     for(const attr of Array.from(el.attributes)) {
       const name=attr.name.toLowerCase().split(":").pop()!, value=attr.value.trim();
-      if(name==="base" || name.startsWith("on") || ((name==="href" || name==="src") && !/^#[\w.-]+$/.test(value)) || /@import|expression\s*\(/i.test(value)) throw new Error("SVG enthält nicht unterstützte Inhalte.");
-      for(const match of value.matchAll(/url\s*\(([^)]*)\)/gi)) if(!/^\s*['"]?#[\w.-]+['"]?\s*$/.test(match[1])) throw new Error("SVG enthält externe Verweise.");
-      if(/url\s*\(/i.test(value.replace(/url\s*\(([^)]*)\)/gi,""))) throw new Error("SVG enthält ungültige Verweise.");
+      if(name==="base" || name.startsWith("on") || ((name==="href" || name==="src") && !/^#[\w.-]+$/.test(value)) || /@import|expression\s*\(/i.test(value)) throw new Error(t("SVG enthält nicht unterstützte Inhalte."));
+      for(const match of value.matchAll(/url\s*\(([^)]*)\)/gi)) if(!/^\s*['"]?#[\w.-]+['"]?\s*$/.test(match[1])) throw new Error(t("SVG enthält externe Verweise."));
+      if(/url\s*\(/i.test(value.replace(/url\s*\(([^)]*)\)/gi,""))) throw new Error(t("SVG enthält ungültige Verweise."));
     }
   }
   return new XMLSerializer().serializeToString(root);
@@ -89,23 +90,23 @@ async function decodeJxl(file: File): Promise<ImageData> {
   jxlDecoder ??= (async () => {
     const [decoder, asset]=await Promise.all([import("@jsquash/jxl/decode.js"),import("@jsquash/jxl/codec/dec/jxl_dec.wasm?url")]);
     const response=await fetch(asset.default);
-    if(!response.ok) throw new Error("JPEG-XL-Decoder konnte nicht geladen werden.");
+    if(!response.ok) throw new Error(t("JPEG-XL-Decoder konnte nicht geladen werden."));
     await decoder.init({wasmBinary:await response.arrayBuffer()});
     return decoder;
   })();
   try {return await (await jxlDecoder).default(await file.arrayBuffer());}
-  catch {jxlDecoder=undefined;throw new Error("JPEG-XL-Datei konnte nicht gelesen werden.");}
+  catch {jxlDecoder=undefined;throw new Error(t("JPEG-XL-Datei konnte nicht gelesen werden."));}
 }
 export async function readQrLogo(file: File): Promise<string> {
-  if(file.size>2*1024*1024 || file.size===0) throw new Error("Das Logo darf höchstens 2 MiB groß sein.");
+  if(file.size>2*1024*1024 || file.size===0) throw new Error(t("Das Logo darf höchstens 2 MiB groß sein."));
   const name=file.name.toLowerCase();
   const svg=file.type==="image/svg+xml" || name.endsWith(".svg");
   const heic=["image/heic","image/heif"].includes(file.type) || /\.hei[cf]$/.test(name);
   const jxl=file.type==="image/jxl" || name.endsWith(".jxl");
-  if(!svg && !heic && !jxl && !["image/png","image/jpeg","image/webp"].includes(file.type)) throw new Error("Dieses Logoformat wird nicht unterstützt.");
+  if(!svg && !heic && !jxl && !["image/png","image/jpeg","image/webp"].includes(file.type)) throw new Error(t("Dieses Logoformat wird nicht unterstützt."));
   if(jxl) {
     const pixels=await decodeJxl(file);
-    if(pixels.width>4096 || pixels.height>4096 || !pixels.width || !pixels.height) throw new Error("Das Logo darf höchstens 4096 × 4096 Pixel groß sein.");
+    if(pixels.width>4096 || pixels.height>4096 || !pixels.width || !pixels.height) throw new Error(t("Das Logo darf höchstens 4096 × 4096 Pixel groß sein."));
     const source=document.createElement("canvas");source.width=pixels.width;source.height=pixels.height;source.getContext("2d")!.putImageData(pixels,0,0);
     const canvas=document.createElement("canvas");canvas.width=256;canvas.height=256;
     const scale=Math.min(256/pixels.width,256/pixels.height),w=pixels.width*scale,h=pixels.height*scale;
@@ -116,13 +117,13 @@ export async function readQrLogo(file: File): Promise<string> {
   if(svg) data=new Blob([safeLogoSvg(await file.text())],{type:"image/svg+xml"});
   if(heic) {
     try {const {heicTo}=await import("heic-to/csp");data=await heicTo({blob:file,type:"image/png"});}
-    catch {throw new Error("HEIC-Datei konnte nicht gelesen werden.");}
+    catch {throw new Error(t("HEIC-Datei konnte nicht gelesen werden."));}
   }
   const url = URL.createObjectURL(data), image = new Image();
   try {
     image.src=url;
-    try {await image.decode();} catch {throw new Error("Das Logo konnte nicht als Bild gelesen werden.");}
-    if(!image.naturalWidth || !image.naturalHeight || image.naturalWidth>4096 || image.naturalHeight>4096) throw new Error("Das Logo darf höchstens 4096 × 4096 Pixel groß sein.");
+    try {await image.decode();} catch {throw new Error(t("Das Logo konnte nicht als Bild gelesen werden."));}
+    if(!image.naturalWidth || !image.naturalHeight || image.naturalWidth>4096 || image.naturalHeight>4096) throw new Error(t("Das Logo darf höchstens 4096 × 4096 Pixel groß sein."));
     const canvas=document.createElement("canvas"); canvas.width=256;canvas.height=256;
     const scale=Math.min(256/image.naturalWidth,256/image.naturalHeight), w=image.naturalWidth*scale,h=image.naturalHeight*scale;
     canvas.getContext("2d")!.drawImage(image,(256-w)/2,(256-h)/2,w,h);

@@ -2,6 +2,10 @@ import { UploadSelection, UploadTransfers, uploadSource, type UploadTransfer } f
 import { TrashSettings } from "./TrashSettings";
 import { DeleteIcon } from "./DeleteIcon";
 import { PublicUpload } from "./PublicUpload";
+import { SettingsItem, SettingsLayout } from "./SettingsLayout";
+import { GeoIpSettings } from "./GeoIpSettings";
+import { UploadSettings as UploadFilterSettings } from "./UploadSettings";
+import { setLanguage, t, useLanguage } from "./i18n";
 import { startPublicTelemetry,publicCampaignQuery,reportPublicResourceError,withPublicVisit } from "./public-telemetry";
 import { isUploadIgnored, type UploadSettings } from "../../shared/upload-filter";
 import { StorageSettings } from "./StorageSettings";
@@ -22,9 +26,9 @@ import { version } from "../../package.json";
 import { motion, useReducedMotion } from "motion/react";
 import {
   BarChart3, CircleAlert, QrCode,
-  Download, CalendarDays, Inbox,
+  Download, Eye, CalendarDays, Inbox,
   File, Files, Image as ImageIcon, LayoutGrid, List, ListCollapse, ChevronDown, ChevronLeft, ChevronRight, Film,
-  Folder,
+  Folder, Languages,
   Link2,
   LockKeyhole,
   LogOut,
@@ -35,6 +39,26 @@ import {
 } from "lucide-react";
 
 const QrCodes = React.lazy(() => import("./QrCodes").then(module => ({default:module.QrCodes})));
+
+function statisticsHref(slug: string) {
+  return slug ? `#statistiken?${new URLSearchParams({ slug })}` : "#statistiken";
+}
+
+function StatisticsLink({ slug, label, title = label, count, icon: Icon, className }: {
+  slug: string;
+  label: string;
+  title?: string;
+  count: number;
+  icon: typeof Eye;
+  className: string;
+}) {
+  return (
+    <a className={className} href={statisticsHref(slug)} title={title}
+      aria-label={t("/{0}: {1} {2} – Statistiken öffnen", slug, count, label)}>
+      <Icon size={15} aria-hidden="true" /> {count}
+    </a>
+  );
+}
 
 function ActionIcon({ kind }: { kind: "external" | "copy" | "pen" }) {
   return <svg className={`action-icon action-icon-${kind}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -51,7 +75,7 @@ function HardDriveUploadIcon() {
 function PublicImage({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  return <button type="button" className="public-image" aria-label={`${name} groß anzeigen`} disabled={failed} onClick={onOpen}>{failed ? <ImageIcon size={32} aria-hidden="true" /> : <img src={src} alt="" loading="lazy" decoding="async" onError={() => {setFailed(true);reportPublicResourceError(src);}} />}</button>;
+  return <button type="button" className="public-image" aria-label={t("{0} groß anzeigen", name)} disabled={failed} onClick={onOpen}>{failed ? <ImageIcon size={32} aria-hidden="true" /> : <img src={src} alt="" loading="lazy" decoding="async" onError={() => {setFailed(true);reportPublicResourceError(src);}} />}</button>;
 }
 
 type ViewerMedia = { name: string; view: string; download: string; size: string; kind: "image" | "video" };
@@ -67,10 +91,10 @@ function PublicMediaViewer({ media, index, onMove, onClose }: { media: ViewerMed
     if (event.key === "ArrowRight" && index < media.length - 1) { event.preventDefault(); onMove(index + 1); }
   }}>
     <div className="public-image-dialog-content"><div className="public-viewer-stage">
-      <button type="button" className="public-viewer-close public-viewer-action" aria-label="Vorschau schließen" onClick={() => dialog.current?.close()} autoFocus><X size={22} aria-hidden="true"/></button>
-      {index > 0 && <button type="button" className="public-viewer-prev public-viewer-action" aria-label="Vorheriges Medium" onClick={() => onMove(index - 1)}><ChevronLeft size={22} aria-hidden="true"/></button>}
-      {failed ? <p className="public-image-error" role="alert">{current.kind === "video" ? "Dieses Videoformat oder der Codec wird von deinem Browser nicht unterstützt oder das Video konnte nicht geladen werden." : "Das Bild kann nicht angezeigt werden."} Du kannst die Datei herunterladen.</p> : current.kind === "video" ? <video key={current.view} className="public-image-original" controls playsInline preload="metadata" src={current.view} onError={() => {setFailed(true);reportPublicResourceError(current.view);}}>Dieses Video wird von deinem Browser nicht unterstützt.</video> : <img key={current.view} className="public-image-original" src={current.view} alt={current.name} onError={() => {setFailed(true);reportPublicResourceError(current.view);}}/>}
-      {index < media.length - 1 && <button type="button" className="public-viewer-next public-viewer-action" aria-label="Nächstes Medium" onClick={() => onMove(index + 1)}><ChevronRight size={22} aria-hidden="true"/></button>}
+      <button type="button" className="public-viewer-close public-viewer-action" aria-label={t("Vorschau schließen")} onClick={() => dialog.current?.close()} autoFocus><X size={22} aria-hidden="true"/></button>
+      {index > 0 && <button type="button" className="public-viewer-prev public-viewer-action" aria-label={t("Vorheriges Medium")} onClick={() => onMove(index - 1)}><ChevronLeft size={22} aria-hidden="true"/></button>}
+      {failed ? <p className="public-image-error" role="alert">{current.kind === "video" ? t("Dieses Videoformat oder der Codec wird von deinem Browser nicht unterstützt oder das Video konnte nicht geladen werden.") : t("Das Bild kann nicht angezeigt werden.")} {t("Du kannst die Datei herunterladen.")}</p> : current.kind === "video" ? <video key={current.view} className="public-image-original" controls playsInline preload="metadata" src={current.view} onError={() => {setFailed(true);reportPublicResourceError(current.view);}}>{t("Dieses Video wird von deinem Browser nicht unterstützt.")}</video> : <img key={current.view} className="public-image-original" src={current.view} alt={current.name} onError={() => {setFailed(true);reportPublicResourceError(current.view);}}/>}
+      {index < media.length - 1 && <button type="button" className="public-viewer-next public-viewer-action" aria-label={t("Nächstes Medium")} onClick={() => onMove(index + 1)}><ChevronRight size={22} aria-hidden="true"/></button>}
     </div><div className="public-viewer-meta"><strong id="public-image-title" title={current.name}>{current.name}</strong><span className="public-download-pill"><PublicSize url={current.size}/><PublicDownload href={current.download} name={current.name}/></span><span className="public-viewer-position">{index + 1} / {media.length}</span></div></div>
   </dialog>;
 }
@@ -105,11 +129,11 @@ function PublicSize({ url }: { url: string }) {
     if (ref.current) observer.observe(ref.current);
     return () => { observer.disconnect(); cancel(); controller.abort(); };
   }, [url]);
-  return <span ref={ref} className="public-size" title={size === "error" ? "Größe nicht verfügbar" : "Größe der enthaltenen Dateien"}>{typeof size === "number" ? formatBytes(size) : size === "error" ? "–" : "…"}</span>;
+  return <span ref={ref} className="public-size" title={size === "error" ? t("Größe nicht verfügbar") : t("Größe der enthaltenen Dateien")}>{typeof size === "number" ? formatBytes(size) : size === "error" ? "–" : "…"}</span>;
 }
 function PublicDownload({ href, name }: { href:string; name:string }) {
   const reducedMotion = useReducedMotion();
-  return <motion.a className="public-item-download" href={href} aria-label={`${name} herunterladen`} title={`${name} herunterladen`} initial="normal" whileHover={reducedMotion ? "normal" : "animate"} whileFocus={reducedMotion ? "normal" : "animate"}>
+  return <motion.a className="public-item-download" href={href} aria-label={t("{0} herunterladen", name)} title={t("{0} herunterladen", name)} initial="normal" whileHover={reducedMotion ? "normal" : "animate"} whileFocus={reducedMotion ? "normal" : "animate"}>
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
       <motion.g variants={{ normal: { y: 0 }, animate: { y: 2, transition: { type: "spring", stiffness: 320, damping: 12, mass: 1 } } }}><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></motion.g>
@@ -150,12 +174,12 @@ function SelectedItem({ item, sourceName, onRemove }: { item: Item; sourceName: 
   }, [open]);
   return <li ref={root} className="selected-pill" onKeyDown={event => { if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); } }}>
     <span className="selected-pill-name" title={item.sourceId === "sharelyze-uploads" ? name : `${sourceName}: /${item.path}`}>{item.kind === "directory" ? <Folder size={15} aria-hidden="true"/> : <File size={15} aria-hidden="true"/>}{name}</span>
-    {typeof measurement === "object" && item.kind === "directory" && <span>{measurement.fileCount} {measurement.fileCount === 1 ? "Datei" : "Dateien"}</span>}
+    {typeof measurement === "object" && item.kind === "directory" && <span>{measurement.fileCount} {measurement.fileCount === 1 ? t("Datei") : t("Dateien")}</span>}
     {typeof measurement === "object" && <span>{formatBytes(measurement.totalBytes)}</span>}
-    {measurement === "loading" && <span role="status" aria-label="Größe wird ermittelt"><svg className="upload-spinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg></span>}
-    {measurement === "error" && <span title="Größe konnte nicht ermittelt werden">Größe unbekannt</span>}
-    <button ref={trigger} type="button" aria-label={`${name} aus Auswahl entfernen`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}><X size={15} aria-hidden="true"/></button>
-    {open && <div role="dialog" aria-label="Aus Auswahl entfernen" className="link-option-popover" style={position}><strong>„{name}“ entfernen?</strong><small>Das Element wird nur aus dieser Freigabeauswahl entfernt.</small><div className="selected-confirm-actions"><button type="button" className="secondary" onClick={() => {setOpen(false); trigger.current?.focus();}}>Abbrechen</button><button type="button" onClick={onRemove}>Entfernen</button></div></div>}
+    {measurement === "loading" && <span role="status" aria-label={t("Größe wird ermittelt")}><svg className="upload-spinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg></span>}
+    {measurement === "error" && <span title={t("Größe konnte nicht ermittelt werden")}>{t("Größe unbekannt")}</span>}
+    <button ref={trigger} type="button" aria-label={t("{0} aus Auswahl entfernen", name)} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}><X size={15} aria-hidden="true"/></button>
+    {open && <div role="dialog" aria-label={t("Aus Auswahl entfernen")} className="link-option-popover" style={position}><strong>{t("„{0}“ entfernen?", name)}</strong><small>{t("Das Element wird nur aus dieser Freigabeauswahl entfernt.")}</small><div className="selected-confirm-actions"><button type="button" className="secondary" onClick={() => {setOpen(false); trigger.current?.focus();}}>{t("Abbrechen")}</button><button type="button" onClick={onRemove}>{t("Entfernen")}</button></div></div>}
   </li>;
 }
 type Share = {
@@ -189,28 +213,28 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
     }
     throw new Error(
       code === "SLUG_IN_TRASH"
-        ? "Dieser Kurzname liegt im Papierkorb. Stelle den Eintrag unter Einstellungen → Papierkorb wieder her oder lösche ihn endgültig, um den Namen neu zu vergeben."
+        ? t("Dieser Kurzname liegt im Papierkorb. Stelle den Eintrag unter Einstellungen → Papierkorb wieder her oder lösche ihn endgültig, um den Namen neu zu vergeben.")
         : code === "SLUG_TAKEN"
-          ? "Dieser Kurzname ist bereits vergeben. Wähle einen anderen Namen."
+          ? t("Dieser Kurzname ist bereits vergeben. Wähle einen anderen Namen.")
           : code === "INVALID_SETUP_TOKEN"
-        ? "Der Einrichtungsschlüssel ist ungültig. Verwende den Schlüssel des aktuellen Starts oder aus der SETUP_TOKEN-Konfiguration."
+        ? t("Der Einrichtungsschlüssel ist ungültig. Verwende den Schlüssel des aktuellen Starts oder aus der SETUP_TOKEN-Konfiguration.")
         : response.status === 501 && path === "/api/uploads"
-          ? "Uploads sind mit dem lokal gestarteten macOS-Backend noch nicht verfügbar. Verwende ein Linux-Backend."
+          ? t("Uploads sind mit dem lokal gestarteten macOS-Backend noch nicht verfügbar. Verwende ein Linux-Backend.")
         : code === "INVALID_ORIGIN"
-          ? "Diese Adresse ist nicht für ShareLyze freigegeben. Öffne die im Terminal angezeigte Adresse oder prüfe PUBLIC_ORIGIN."
+          ? t("Diese Adresse ist nicht für ShareLyze freigegeben. Öffne die im Terminal angezeigte Adresse oder prüfe PUBLIC_ORIGIN.")
           : response.status === 401
             ? path.endsWith("/unlock")
-              ? "Das Passwort ist falsch."
+              ? t("Das Passwort ist falsch.")
               : path === "/api/auth/login"
-                ? "Benutzername oder Passwort ist falsch."
-                : "Anmeldung erforderlich."
+                ? t("Benutzername oder Passwort ist falsch.")
+                : t("Anmeldung erforderlich.")
             : response.status === 400 && path === "/api/settings"
-              ? "Bitte eine HTTPS-Adresse ohne Pfad, Zugangsdaten oder Parameter eingeben. HTTP ist nur für localhost erlaubt."
+              ? t("Bitte eine HTTPS-Adresse ohne Pfad, Zugangsdaten oder Parameter eingeben. HTTP ist nur für localhost erlaubt.")
               : response.status === 413
-                ? "Die Anfrage oder der Ordner ist zu groß (höchstens 10.000 Einträge pro Ordner)."
+                ? t("Die Anfrage oder der Ordner ist zu groß (höchstens 10.000 Einträge pro Ordner).")
                 : response.status === 429
-                  ? "Zu viele Anfragen. Bitte später erneut versuchen."
-                  : `Anfrage fehlgeschlagen (${response.status}).`,
+                  ? t("Zu viele Anfragen. Bitte später erneut versuchen.")
+                  : t("Anfrage fehlgeschlagen ({0}).", response.status),
     );
   }
   if (response.status === 204) return undefined as T;
@@ -246,7 +270,7 @@ function ShareEditor({
       <form className="inline-editor link-inline-editor"
         onSubmit={(e) => {
           e.preventDefault();
-          if(secret && secret.length < 12) { onError("Das Freigabepasswort muss mindestens 12 Zeichen haben."); return; }
+          if(secret && secret.length < 12) { onError(t("Das Freigabepasswort muss mindestens 12 Zeichen haben.")); return; }
           const payload: Record<string, unknown> = {
             description,
             slug,
@@ -264,9 +288,9 @@ function ShareEditor({
           });
         }}
       >
-        <label className="compact-field"><span>Beschreibung (optional)</span><input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
+        <label className="compact-field"><span>{t("Beschreibung (optional)")}</span><input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
         <label className="compact-field">
-          <span>Kurzname</span>
+          <span>{t("Kurzname")}</span>
           <input
             required
             value={slug}
@@ -277,13 +301,26 @@ function ShareEditor({
         {allowUpload && <label className="share-upload-option"><input type="checkbox" checked={showUploads} onChange={event => setShowUploads(event.target.checked)} /> Eingereichte Dateien anzeigen</label>}
         <div className="link-editor-actions">
           <LinkOptions dateTimeSettings={dateTimeSettings} minPasswordLength={12} expiresAt={expiry} password={secret} passwordSaved={!!share.has_password && !remove && !secret} onExpiry={value => {setExpiry(value); setExpiryChanged(true);}} onPassword={value => {setSecret(value); setRemove(!!share.has_password && !value);}}/>
-          <button type="button" className="share-action" title="Inhalt ändern" aria-label="Inhalt ändern" onClick={onChooseContent}><Folder size={16} aria-hidden="true"/></button>
-<button type="button" className="share-action delete-action" aria-label={`Freigabe /${share.slug} löschen`} title="Freigabe löschen" onClick={onDelete}><DeleteIcon/></button><button type="submit" className="share-action" aria-label="Änderungen speichern" title="Änderungen speichern"><Save className="save-icon" size={16} aria-hidden="true"/></button><button type="button" className="share-action" aria-label="Bearbeitung schließen" title="Abbrechen" onClick={onClose}><X size={16} aria-hidden="true"/></button></div>
+          <button type="button" className="share-action" title={t("Inhalt ändern")} aria-label={t("Inhalt ändern")} onClick={onChooseContent}><Folder size={16} aria-hidden="true"/></button>
+<button type="button" className="share-action delete-action" aria-label={t("Freigabe /{0} löschen", share.slug)} title={t("Freigabe löschen")} onClick={onDelete}><DeleteIcon/></button><button type="submit" className="share-action" aria-label={t("Änderungen speichern")} title={t("Änderungen speichern")}><Save className="save-icon" size={16} aria-hidden="true"/></button><button type="button" className="share-action" aria-label={t("Bearbeitung schließen")} title={t("Abbrechen")} onClick={onClose}><X size={16} aria-hidden="true"/></button></div>
       </form>
     </>
   );
 }
+function LanguageSelect() {
+  const language = useLanguage();
+  return <label className="language-select">
+    <Languages size={16} aria-hidden="true" />
+    <select aria-label={t("Sprache")} value={language}
+      onChange={event => setLanguage(event.target.value === "en" ? "en" : "de")}>
+      <option value="de" lang="de">Deutsch</option>
+      <option value="en" lang="en">English</option>
+    </select>
+  </label>;
+}
+
 function App() {
+  useLanguage();
   const [clockNow, setClockNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const [status, setStatus] = useState<{
@@ -335,7 +372,7 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [transfers, setTransfers] = useState<UploadTransfer[]>([]);
   const contentBusy = uploading || savingContent || loadingContent;
-  const [uploadProgress, setUploadProgress] = useState({ percent: 0, label: "Wird vorbereitet" });
+  const [uploadProgress, setUploadProgress] = useState({ percent: 0, label: t("Wird vorbereitet") });
   const [shareSearchOpen, setShareSearchOpen] = useState(false);
   const shareSearchButton = useRef<HTMLButtonElement>(null);
   const [shareQuery, setShareQuery] = useState(""),
@@ -347,6 +384,7 @@ function App() {
     "all" | "active" | "expired" | "inactive"
   >("all");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [statisticsSlug, setStatisticsSlug] = useState("");
   const [view, setView] = useState<
     "freigaben" | "kurzlinks" | "qrcodes" | "statistiken" | "einstellungen"
   >("freigaben");
@@ -405,7 +443,8 @@ function App() {
   }, []);
   useEffect(() => {
     const syncView = () => {
-      const next = location.hash.slice(1);
+      const [next, search] = location.hash.slice(1).split("?", 2);
+      if (next === "statistiken") setStatisticsSlug(new URLSearchParams(search).get("slug") ?? "");
       if(next === "qrcodes") setQrOpened(true);
       if (
         next === "freigaben" ||
@@ -450,18 +489,18 @@ function App() {
     }
   }
   async function copyLinkPassword(link: Link | Share) {
-    if(link.has_copyable_password === undefined) throw new Error("Das Backend läuft noch mit einem älteren Stand. Bitte den Entwicklungsserver neu starten.");
-    if(!link.has_copyable_password) throw new Error("Dieses Passwort bitte einmal neu setzen, damit es kopiert werden kann.");
-    if(!navigator.clipboard) throw new Error("Die Zwischenablage ist hier nicht verfügbar.");
+    if(link.has_copyable_password === undefined) throw new Error(t("Das Backend läuft noch mit einem älteren Stand. Bitte den Entwicklungsserver neu starten."));
+    if(!link.has_copyable_password) throw new Error(t("Dieses Passwort bitte einmal neu setzen, damit es kopiert werden kann."));
+    if(!navigator.clipboard) throw new Error(t("Die Zwischenablage ist hier nicht verfügbar."));
     const load = async () => {
       const response = await fetch(`/api/${"target_url" in link ? "links" : "shares"}/${encodeURIComponent(link.id)}/password`, {method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-      if(!response.ok) throw new Error("Passwort konnte nicht geladen werden. Gegebenenfalls erneut setzen.");
+      if(!response.ok) throw new Error(t("Passwort konnte nicht geladen werden. Gegebenenfalls erneut setzen."));
       return (await response.json() as {password:string}).password;
     };
     if(typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
       await navigator.clipboard.write([new ClipboardItem({"text/plain":load().then(password => new Blob([password],{type:"text/plain"}))})]);
     } else await navigator.clipboard.writeText(await load());
-    setNotice("Passwort kopiert.", `link-password:${link.id}`);
+    setNotice(t("Passwort kopiert."), `link-password:${link.id}`);
   }
   async function loadPage() {
     if (publicSlug)
@@ -514,7 +553,7 @@ function App() {
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ein Fehler ist aufgetreten.");
+      setError(e instanceof Error ? e.message : t("Ein Fehler ist aufgetreten."));
     }
   }
   const post = (route: string, body: unknown) =>
@@ -532,8 +571,8 @@ function App() {
       const settings = await api<UploadSettings>("/api/settings/uploads");
       const list = chosen.filter(file => !isUploadIgnored(file.webkitRelativePath || file.name,settings));
       let ignored = chosen.length-list.length;
-      if (!list.length) {setNotice(`${ignored} Datei(en) gemäß Upload-Filter übersprungen.`);return;}
-      if (list.length > 500) throw new Error("Bitte höchstens 500 nicht ausgeschlossene Dateien gleichzeitig hochladen.");
+      if (!list.length) {setNotice(t("{0} Datei(en) gemäß Upload-Filter übersprungen.", ignored));return;}
+      if (list.length > 500) throw new Error(t("Bitte höchstens 500 nicht ausgeschlossene Dateien gleichzeitig hochladen."));
       setTransfers(list.map(file => ({ path: file.webkitRelativePath || file.name, percent: 0, status: "waiting" })));
       const { id: batch } = await api<{ id: string }>("/api/uploads", { method: "POST", body: "{}" });
       const total = list.reduce((sum, file) => sum + file.size, 0);
@@ -554,15 +593,15 @@ function App() {
             const remaining = rate > 0 ? Math.ceil((total - sent) / rate) : 0;
             const duration = remaining >= 3600 ? `${Math.ceil(remaining / 3600)} h` : remaining >= 60 ? `${Math.ceil(remaining / 60)} min` : `${remaining} s`;
             const speed = rate >= 1024 ** 2 ? `${(rate / 1024 ** 2).toFixed(1)} MB/s` : `${Math.round(rate / 1024)} KB/s`;
-            setUploadProgress({ percent: total ? Math.min(100, sent / total * 100) : 0, label: `${speed} · ca. ${duration}` });
+            setUploadProgress({ percent: total ? Math.min(100, sent / total * 100) : 0, label: t("{0} · ca. {1}", speed, duration) });
           };
           xhr.onload = () => {
-            if (xhr.status < 200 || xhr.status >= 300) {reject(new Error(`Upload von „${file.name}“ fehlgeschlagen (${xhr.status}).`));return;}
+            if (xhr.status < 200 || xhr.status >= 300) {reject(new Error(t("Upload von „{0}“ fehlgeschlagen ({1}).", file.name, xhr.status)));return;}
             try {resolve(JSON.parse(xhr.responseText).skipped !== true);}
-            catch {reject(new Error("Ungültige Upload-Antwort."));}
+            catch {reject(new Error(t("Ungültige Upload-Antwort.")));}
           };
-          xhr.onerror = () => reject(new Error(`Upload von „${file.name}“ fehlgeschlagen.`));
-          xhr.onabort = () => reject(new Error("Upload abgebrochen."));
+          xhr.onerror = () => reject(new Error(t("Upload von „{0}“ fehlgeschlagen.", file.name)));
+          xhr.onabort = () => reject(new Error(t("Upload abgebrochen.")));
           xhr.send(file);
         });
         completed += file.size;
@@ -577,12 +616,12 @@ function App() {
       }
       addItems(uploaded);
       setTransfers([]);
-      setNotice(`${uploadedCount} Datei(en) hochgeladen und ausgewählt.${ignored ? ` ${ignored} Datei(en) gemäß Upload-Filter übersprungen.` : ""}`);
+      setNotice(t("{0} Datei(en) hochgeladen und ausgewählt.{1}", uploadedCount, ignored ? t(" {0} Datei(en) gemäß Upload-Filter übersprungen.", ignored) : ""));
     } catch (error) {
       setTransfers(current => current.filter(entry => entry.status === "sending").map(entry => ({ ...entry, status: "failed" })));
       if (uploaded.length) addItems(uploaded);
-      setError(`${error instanceof Error ? error.message : "Upload fehlgeschlagen."}${uploaded.length ? " Bereits hochgeladene Dateien bleiben im Upload-Speicher erhalten." : ""}`);
-    } finally { setUploading(false); setUploadProgress({ percent: 0, label: "Wird vorbereitet" }); }
+      setError(`${error instanceof Error ? error.message : t("Upload fehlgeschlagen.")}${uploaded.length ? t(" Bereits hochgeladene Dateien bleiben im Upload-Speicher erhalten.") : ""}`);
+    } finally { setUploading(false); setUploadProgress({ percent: 0, label: t("Wird vorbereitet") }); }
   }
   function addItems(items: Item[]) {
     const seen = new Set(
@@ -597,7 +636,7 @@ function App() {
       }
       if (selected.length + additions.length > 500) {
         setError(
-          "Pro Freigabe sind höchstens 500 ausgewählte Elemente möglich. Wähle bei Bedarf einen Ordner aus.",
+          t("Pro Freigabe sind höchstens 500 ausgewählte Elemente möglich. Wähle bei Bedarf einen Ordner aus."),
         );
         return;
       }
@@ -652,6 +691,64 @@ function App() {
     if (!publicSlug || !page || page.locked || page.items?.length !== 1 || page.items[0].kind !== "directory") return;
     void run(() => browse(page.items![0].id));
   }, [page, publicSlug]);
+  const authForm = status && !status.authenticated && (
+    <form
+      aria-label={status.configured ? t("Anmelden") : t("ShareLyze einrichten")}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(async () => {
+          await post(
+            status.configured ? "/api/auth/login" : "/api/auth/setup",
+            {
+              username: user,
+              password,
+              ...(!status.configured ? { setupToken } : {}),
+            },
+          );
+          setPassword("");
+          setSetupToken("");
+          if (accountMenuRef.current) accountMenuRef.current.open = false;
+          await refresh();
+        });
+      }}
+    >
+      {status.configured ? <h2>{t("Anmelden")}</h2> : <h1>{t("ShareLyze einrichten")}</h1>}
+      {!status.configured && (
+        <label className="compact-field">
+          <span>{t("Einrichtungsschlüssel")}</span>
+          <input
+            required
+            type="password"
+            value={setupToken}
+            onChange={(e) => setSetupToken(e.target.value)}
+          />
+        </label>
+      )}
+      <label className="compact-field">
+        <span>{t("Benutzername")}</span>
+        <input
+          required
+          autoComplete="username"
+          value={user}
+          onChange={(e) => setUser(e.target.value)}
+        />
+      </label>
+      <label className="compact-field">
+        <span>{t("Passwort")}</span>
+        <input
+          required
+          minLength={12}
+          type="password"
+          autoComplete={status.configured ? "current-password" : "new-password"}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      <button>
+        {status.configured ? t("Anmelden") : t("Konto erstellen")}
+      </button>
+    </form>
+  );
   return (
     <main className="shell">
       <header className={`app-header${!publicSlug && status?.authenticated ? " admin-header" : ""}`}>
@@ -659,97 +756,105 @@ function App() {
           <a
             className="app-brand"
             href={publicSlug ? "/" : "#freigaben"}
-            aria-label="ShareLyze – Freigaben"
+            aria-label={t("ShareLyze – Freigaben")}
           >
             <picture className="brand-icon" aria-hidden="true">
               <source media="(prefers-color-scheme: dark)" srcSet="/logo-dark-transparent.svg" />
               <img src="/logo-light-transparent.svg" width="48" height="48" alt="" />
             </picture>
-            <span className="brand-label"><span className="brand-word">ShareLyze</span><span className="app-version">v{version}</span></span>
+            <span className="brand-label"><span className="brand-word">{t("ShareLyze")}</span><span className="app-version">v{version}</span></span>
           </a>
         </div>
-        {!publicSlug && status?.authenticated && (
-          <nav className="header-nav" aria-label="Hauptnavigation">
-            <span
-              className="header-nav-indicator"
-              aria-hidden="true"
-              style={{
-                transform: `translateX(${["freigaben", "qrcodes", "statistiken", "einstellungen"].indexOf(view) * 46}px)`,
-              }}
-            />
-            {(
-              [
-                ["freigaben", "Freigaben", Share2],
-                ["qrcodes", "QR-Codes", QrCode],
-                ["statistiken", "Statistiken", BarChart3],
-                ["einstellungen", "Einstellungen", Settings],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <a
-                href={`#${id}`}
-                key={id}
-                className={
-                  view === id ? "header-nav-item active" : "header-nav-item"
-                }
-                aria-label={label}
-                data-tooltip={label}
-                aria-current={view === id ? "page" : undefined}
-                onClick={() => {
-                  setError("");
-                  setNotice("");
-                }}
-              >
-                <Icon size={18} aria-hidden="true" />
-              </a>
-            ))}
-            <span className="header-divider" aria-hidden="true" />
-            <details
-              className="account-menu"
-              ref={accountMenuRef}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  if (accountMenuRef.current)
-                    accountMenuRef.current.open = false;
-                  accountMenuRef.current?.querySelector("summary")?.focus();
-                }
-              }}
-            >
-              <summary
-                className="header-nav-item"
-                aria-label="Kontomenü"
-                title="Konto"
-              >
-                <UserRound size={18} aria-hidden="true" />
-              </summary>
-              <div className="account-popover">
-                <div className="account-heading">
-                  <span className="account-avatar" aria-hidden="true">
-                    A
-                  </span>
-                  <span>
-                    <strong>Administrator</strong>
-                    <small>Administratorkonto</small>
-                  </span>
-                </div>
-                <span className="account-separator" />
-                <button
-                  type="button"
-                  onClick={() => {
+        <div className="header-controls">
+          <LanguageSelect />
+          {!publicSlug && status?.configured && (
+            <nav className="header-nav" aria-label={status.authenticated ? t("Hauptnavigation") : t("Konto")}>
+              {status.authenticated && <>
+                <span
+                  className="header-nav-indicator"
+                  aria-hidden="true"
+                  style={{
+                    transform: `translateX(${["freigaben", "qrcodes", "statistiken", "einstellungen"].indexOf(view) * 46}px)`,
+                  }}
+                />
+                {(
+                  [
+                    ["freigaben", t("Freigaben"), Share2],
+                    ["qrcodes", t("QR-Codes"), QrCode],
+                    ["statistiken", t("Statistiken"), BarChart3],
+                    ["einstellungen", t("Einstellungen"), Settings],
+                  ] as const
+                ).map(([id, label, Icon]) => (
+                  <a
+                    href={`#${id}`}
+                    key={id}
+                    className={
+                      view === id ? "header-nav-item active" : "header-nav-item"
+                    }
+                    aria-label={label}
+                    data-tooltip={label}
+                    aria-current={view === id ? "page" : undefined}
+                    onClick={() => {
+                      setError("");
+                      setNotice("");
+                    }}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                  </a>
+                ))}
+                <span className="header-divider" aria-hidden="true" />
+              </>}
+              <details
+                className="account-menu"
+                ref={accountMenuRef}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
                     if (accountMenuRef.current)
                       accountMenuRef.current.open = false;
-                    void run(async () => {
-                      await post("/api/auth/logout", {});
-                      await refresh();
-                    });
-                  }}
+                    accountMenuRef.current?.querySelector("summary")?.focus();
+                  }
+                }}
+              >
+                <summary
+                  className="header-nav-item"
+                  aria-label={status.authenticated ? t("Kontomenü") : t("Anmelden")}
+                  title={status.authenticated ? t("Konto") : t("Anmelden")}
                 >
-                  <LogOut size={16} aria-hidden="true" /> Abmelden
-                </button>
-              </div>
-            </details>
-          </nav>
-        )}
+                  <UserRound size={18} aria-hidden="true" />
+                </summary>
+                {status.authenticated ? (
+                  <div className="account-popover">
+                    <div className="account-heading">
+                      <span className="account-avatar" aria-hidden="true">
+                        A
+                      </span>
+                      <span>
+                        <strong>{t("Administrator")}</strong>
+                        <small>{t("Administratorkonto")}</small>
+                      </span>
+                    </div>
+                    <span className="account-separator" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (accountMenuRef.current)
+                          accountMenuRef.current.open = false;
+                        void run(async () => {
+                          await post("/api/auth/logout", {});
+                          await refresh();
+                        });
+                      }}
+                    >
+                      <LogOut size={16} aria-hidden="true" /> {t("Abmelden")}</button>
+                  </div>
+                ) : (
+                  <div className="account-popover login-popover">{authForm}</div>
+                )}
+              </details>
+            </nav>
+          )}
+        </div>
       </header>
       {!publicSlug && status?.authenticated && <details className="mobile-menu" onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -758,21 +863,22 @@ function App() {
           menu.querySelector("summary")?.focus();
         }
       }}>
-        <summary aria-label="Menü öffnen"><picture aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcSet="/logo-dark-transparent.svg" /><img src="/logo-light-transparent.svg" width="36" height="36" alt="" /></picture></summary>
-        <nav className="mobile-menu-panel" aria-label="Mobile Hauptnavigation">
+        <summary aria-label={t("Menü öffnen")}><picture aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcSet="/logo-dark-transparent.svg" /><img src="/logo-light-transparent.svg" width="36" height="36" alt="" /></picture></summary>
+        <nav className="mobile-menu-panel" aria-label={t("Mobile Hauptnavigation")}>
           {([
-            ["freigaben", "Freigaben", Share2],
-            ["qrcodes", "QR-Codes", QrCode],
-            ["statistiken", "Statistiken", BarChart3], ["einstellungen", "Einstellungen", Settings],
+            ["freigaben", t("Freigaben"), Share2],
+            ["qrcodes", t("QR-Codes"), QrCode],
+            ["statistiken", t("Statistiken"), BarChart3], ["einstellungen", t("Einstellungen"), Settings],
           ] as const).map(([id, label, Icon]) => <a key={id} href={`#${id}`} aria-current={view === id ? "page" : undefined} onClick={(event) => { event.currentTarget.closest("details")!.open = false; setError(""); setNotice(""); }}><Icon size={18} aria-hidden="true" />{label}</a>)}
-          <button type="button" onClick={(event) => { event.currentTarget.closest("details")!.open = false; void run(async () => { await post("/api/auth/logout", {}); await refresh(); }); }}><LogOut size={18} aria-hidden="true" />Abmelden</button>
+          <LanguageSelect />
+          <button type="button" onClick={(event) => { event.currentTarget.closest("details")!.open = false; void run(async () => { await post("/api/auth/logout", {}); await refresh(); }); }}><LogOut size={18} aria-hidden="true" />{t("Abmelden")}</button>
         </nav>
       </details>}
       <Notifications entries={notifications} dismiss={(id) => setNotifications((current) => current.filter((entry) => entry.id !== id))} />
       {publicSlug ? (
         <section className="public-share">
           {!page ? (
-            <p>Wird geladen …</p>
+            <p>{t("Wird geladen …")}</p>
           ) : page.locked ? (
             <form
               onSubmit={(e) => {
@@ -787,9 +893,9 @@ function App() {
                 });
               }}
             >
-              <h1>Passwort eingeben</h1>
+              <h1>{t("Passwort eingeben")}</h1>
               <label className="compact-field">
-                <span>Passwort</span>
+                <span>{t("Passwort")}</span>
                 <input
                   type="password"
                   required
@@ -797,19 +903,19 @@ function App() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </label>
-              <button>Freigabe öffnen</button>
+              <button>{t("Freigabe öffnen")}</button>
             </form>
           ) : (
             <>
               <div className="public-share-heading">
                 <h1>{page.title}</h1>
-                {!!page.items?.length && <a className="button public-download" href={withPublicVisit(`/api/public/${encodeURIComponent(publicSlug)}/zip`,page.telemetry)}><Download size={18} aria-hidden="true" /> Herunterladen</a>}
+                {!!page.items?.length && <a className="button public-download" href={withPublicVisit(`/api/public/${encodeURIComponent(publicSlug)}/zip`,page.telemetry)}><Download size={18} aria-hidden="true" /> {t("Herunterladen")}</a>}
               </div>
               {page.upload && <PublicUpload slug={publicSlug} filter={page.upload.filter} showUploads={page.upload.showUploads} />}
-              {!page.items?.length && !page.upload && <p>Diese Freigabe enthält keine Dateien.</p>}
-              {folder && <nav className="breadcrumbs public-breadcrumbs" aria-label="Ordnerpfad">
-                {page.items && page.items.length > 1 && <button type="button" onClick={() => setFolder(null)}>Freigabe</button>}
-                <button type="button" onClick={() => void run(() => browse(folder.id))}>{page.items?.find(item => item.id === folder.id)?.name ?? "Ordner"}</button>
+              {!page.items?.length && !page.upload && <p>{t("Diese Freigabe enthält keine Dateien.")}</p>}
+              {folder && <nav className="breadcrumbs public-breadcrumbs" aria-label={t("Ordnerpfad")}>
+                {page.items && page.items.length > 1 && <button type="button" onClick={() => setFolder(null)}>{t("Freigabe")}</button>}
+                <button type="button" onClick={() => void run(() => browse(folder.id))}>{page.items?.find(item => item.id === folder.id)?.name ?? t("Ordner")}</button>
                 {folder.path.split("/").filter(Boolean).map((part, index, parts) => <React.Fragment key={parts.slice(0, index + 1).join("/")}><span aria-hidden="true">/</span><button type="button" onClick={() => void run(() => browse(folder.id, parts.slice(0, index + 1).join("/")))}>{part}</button></React.Fragment>)}
               </nav>}
               {!!page.items?.length && (() => {
@@ -822,103 +928,50 @@ function App() {
                 const openMedia = (entry: typeof entries[number]) => setViewer({ media: mediaEntries.map(file => ({name:file.name, view:itemUrl(file,"view"), download:itemUrl(file,"download"), size:sizeUrl(file), kind: /\.(mp4|m4v|mov|webm|mkv|ogv|avi)$/i.test(file.name) ? "video" : "image"})), index: mediaEntries.indexOf(entry) });
                 const folderRow = (entry: typeof entries[number]) => <li key={`${entry.id}:${entry.path}`} className="public-folder-row"><button type="button" className="public-folder" onClick={() => void run(() => browse(entry.id, entry.path))}><Folder size={20} aria-hidden="true"/><span>{entry.name}</span></button><span className="public-download-pill"><PublicSize url={sizeUrl(entry)}/><PublicDownload href={itemUrl(entry, "zip")} name={entry.name}/></span></li>;
                 const fileRow = (entry: typeof entries[number]) => { const image = /\.(jpe?g|png|webp|gif|avif|svg|tiff?|heic|heif|txt|md|csv|json|log|ya?ml)$/i.test(entry.name); const video = /\.(mp4|m4v|mov|webm|mkv|ogv|avi)$/i.test(entry.name); return <li key={`${entry.id}:${entry.path}`} className="public-file-row"><div className="public-file">
-                  {publicView !== "compact" && image ? <PublicImage src={itemUrl(entry, "preview")} name={entry.name} onOpen={() => openMedia(entry)}/> : video && publicView !== "compact" ? <button type="button" className="public-file-icon public-video-icon" aria-label={`${entry.name} anzeigen`} onClick={() => openMedia(entry)}><Film size={24} aria-hidden="true"/></button> : <span className="public-file-icon">{video ? <Film size={20} aria-hidden="true"/> : <File size={20} aria-hidden="true"/>}</span>}
+                  {publicView !== "compact" && image ? <PublicImage src={itemUrl(entry, "preview")} name={entry.name} onOpen={() => openMedia(entry)}/> : video && publicView !== "compact" ? <button type="button" className="public-file-icon public-video-icon" aria-label={t("{0} anzeigen", entry.name)} onClick={() => openMedia(entry)}><Film size={24} aria-hidden="true"/></button> : <span className="public-file-icon">{video ? <Film size={20} aria-hidden="true"/> : <File size={20} aria-hidden="true"/>}</span>}
                   {image || video ? <button type="button" className="public-file-name public-media-name" title={entry.name} onClick={() => openMedia(entry)}>{entry.name}</button> : <span className="public-file-name" title={entry.name}>{entry.name}</span>}<span className="public-download-pill"><PublicSize url={sizeUrl(entry)}/><PublicDownload href={itemUrl(entry, "download")} name={entry.name}/></span>
                 </div></li>; };
-                const viewMenu = <details className="public-view-menu"><summary aria-label="Ansicht auswählen">{publicView === "grid" ? <LayoutGrid size={17} aria-hidden="true"/> : publicView === "list" ? <List size={17} aria-hidden="true"/> : <ListCollapse size={17} aria-hidden="true"/>}<span>{publicView === "grid" ? "Kacheln" : publicView === "list" ? "Liste" : "Kompakt"}</span><ChevronDown size={15} aria-hidden="true"/></summary><div className="public-view-options" role="group" aria-label="Ansicht">{([["grid", "Kacheln", LayoutGrid], ["list", "Liste", List], ["compact", "Kompakt", ListCollapse]] as const).map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={publicView === value} onClick={event => {if(publicViewRef.current!==value) {setPublicView(value);publicViewRef.current=value;telemetryRef.current?.viewChanged();} event.currentTarget.closest("details")!.open = false;}}><Icon size={16} aria-hidden="true"/> {label}</button>)}</div></details>;
+                const viewMenu = <details className="public-view-menu"><summary aria-label={t("Ansicht auswählen")}>{publicView === "grid" ? <LayoutGrid size={17} aria-hidden="true"/> : publicView === "list" ? <List size={17} aria-hidden="true"/> : <ListCollapse size={17} aria-hidden="true"/>}<span>{publicView === "grid" ? t("Kacheln") : publicView === "list" ? t("Liste") : t("Kompakt")}</span><ChevronDown size={15} aria-hidden="true"/></summary><div className="public-view-options" role="group" aria-label={t("Ansicht")}>{([["grid", t("Kacheln"), LayoutGrid], ["list", t("Liste"), List], ["compact", t("Kompakt"), ListCollapse]] as const).map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={publicView === value} onClick={event => {if(publicViewRef.current!==value) {setPublicView(value);publicViewRef.current=value;telemetryRef.current?.viewChanged();} event.currentTarget.closest("details")!.open = false;}}><Icon size={16} aria-hidden="true"/> {label}</button>)}</div></details>;
                 return <>
                   {viewer && <PublicMediaViewer media={viewer.media} index={viewer.index} onMove={index => setViewer(previous => previous ? {...previous, index} : null)} onClose={() => setViewer(null)}/>}
                   {publicView === "compact" ? <div className="public-files-group"><div className="public-files-heading compact-heading">{viewMenu}</div><ul className="public-compact-list">{directories.map(folderRow)}{files.map(fileRow)}</ul></div> : <>
-                    {directories.length > 0 && <div className="public-folder-group"><h2>Ordner</h2><ul className={`public-folders ${publicView}`}>{directories.map(folderRow)}</ul></div>}
-                    <div className="public-files-group"><div className="public-files-heading"><h2>{files.length ? "Dateien" : "Ansicht"}</h2>{viewMenu}</div>{files.length > 0 && <ul className={`public-file-list ${publicView}`}>{files.map(fileRow)}</ul>}</div>
+                    {directories.length > 0 && <div className="public-folder-group"><h2>{t("Ordner")}</h2><ul className={`public-folders ${publicView}`}>{directories.map(folderRow)}</ul></div>}
+                    <div className="public-files-group"><div className="public-files-heading"><h2>{files.length ? t("Dateien") : t("Ansicht")}</h2>{viewMenu}</div>{files.length > 0 && <ul className={`public-file-list ${publicView}`}>{files.map(fileRow)}</ul>}</div>
                   </>}
-                  {entries.length === 0 && <p>Dieser Ordner ist leer.</p>}
+                  {entries.length === 0 && <p>{t("Dieser Ordner ist leer.")}</p>}
                 </>;
               })()}
             </>
           )}
         </section>
       ) : !status ? (
-        <section>Lädt …</section>
+        <section>{t("Lädt …")}</section>
       ) : !status.authenticated ? (
-        <section>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                await post(
-                  status.configured ? "/api/auth/login" : "/api/auth/setup",
-                  {
-                    username: user,
-                    password,
-                    ...(!status.configured ? { setupToken } : {}),
-                  },
-                );
-                setPassword("");
-                setSetupToken("");
-                await refresh();
-              });
-            }}
-          >
-            <h1>{status.configured ? "Anmelden" : "ShareLyze einrichten"}</h1>
-            {!status.configured && (
-              <label className="compact-field">
-                <span>Einrichtungsschlüssel</span>
-                <input
-                  required
-                  type="password"
-                  value={setupToken}
-                  onChange={(e) => setSetupToken(e.target.value)}
-                />
-              </label>
-            )}
-            <label className="compact-field">
-              <span>Benutzername</span>
-              <input
-                required
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-              />
-            </label>
-            <label className="compact-field">
-              <span>Passwort</span>
-              <input
-                required
-                minLength={12}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-            <button>
-              {status.configured ? "Anmelden" : "Konto erstellen"}
-            </button>
-          </form>
-        </section>
+        !status.configured && <section className="setup-panel">{authForm}</section>
       ) : (
         <div className="admin-layout">
           <div className="admin-content">
             <section id="freigaben" hidden={view !== "freigaben"}>
               <div className="share-toolbar link-heading">
                 {shareSearchOpen ? <>
-                  <h1 className="visually-hidden">Freigaben</h1>
-                  <label className="search-field compact-field"><span>Freigaben suchen</span><input autoFocus type="search" value={shareQuery} onChange={(e) => setShareQuery(e.target.value)} placeholder="Kurzname oder Zieladresse" /></label>
-                  <button type="button" className="share-action heading-search-button" aria-label="Suche schließen" onClick={() => { setShareSearchOpen(false); setShareQuery(""); requestAnimationFrame(() => shareSearchButton.current?.focus()); }}><X size={18} aria-hidden="true" /></button>
+                  <h1 className="visually-hidden">{t("Freigaben")}</h1>
+                  <label className="search-field compact-field"><span>{t("Freigaben suchen")}</span><input autoFocus type="search" value={shareQuery} onChange={(e) => setShareQuery(e.target.value)} placeholder={t("Kurzname oder Zieladresse")} /></label>
+                  <button type="button" className="share-action heading-search-button" aria-label={t("Suche schließen")} onClick={() => { setShareSearchOpen(false); setShareQuery(""); requestAnimationFrame(() => shareSearchButton.current?.focus()); }}><X size={18} aria-hidden="true" /></button>
                 </> : <>
-                  <h1>Freigaben</h1>
-                  <button ref={shareSearchButton} type="button" className="share-action heading-search-button" aria-label="Freigaben suchen" onClick={() => setShareSearchOpen(true)}><Search size={18} aria-hidden="true" /></button>
+                  <h1>{t("Freigaben")}</h1>
+                  <button ref={shareSearchButton} type="button" className="share-action heading-search-button" aria-label={t("Freigaben suchen")} onClick={() => setShareSearchOpen(true)}><Search size={18} aria-hidden="true" /></button>
                 </>}
               <div
                 className="share-filters link-filters"
                 role="group"
-                aria-label="Freigaben filtern"
+                aria-label={t("Freigaben filtern")}
               >
                 {(
                   [
-                    ["all", "Alle"],
-                    ["active", "Aktiv"],
-                    ["expired", "Abgelaufen"],
-                    ["inactive", "Deaktiviert"],
+                    ["all", t("Alle")],
+                    ["active", t("Aktiv")],
+                    ["expired", t("Abgelaufen")],
+                    ["inactive", t("Deaktiviert")],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -946,28 +999,24 @@ function App() {
                 {visibleShares.map((s) => (
                   <li key={s.id}>
                     <div className="managed-row share-table-row">
-                      <div className="share-identity"><span className="share-kind" role="img" aria-label={s.content_kind === "inbox" ? "Upload-Link" : s.content_kind === "file" ? "Einzeldatei" : s.content_kind === "directory" ? "Ordner" : "Mehrere Elemente"} title={s.content_kind === "inbox" ? "Upload-Link" : s.content_kind === "file" ? "Einzeldatei" : s.content_kind === "directory" ? "Ordner" : "Mehrere Elemente"}>{s.content_kind === "inbox" ? <Inbox size={16}/> : s.content_kind === "file" ? <File size={16}/> : s.content_kind === "directory" ? <Folder size={16}/> : <Files size={16}/>}</span><button type="button" className="share-slug" title="Link kopieren" aria-label={`Link /${s.slug} kopieren`} onClick={() => void run(async () => {
+                      <div className="share-identity"><span className="share-kind" role="img" aria-label={s.content_kind === "inbox" ? t("Upload-Link") : s.content_kind === "file" ? t("Einzeldatei") : s.content_kind === "directory" ? t("Ordner") : t("Mehrere Elemente")} title={s.content_kind === "inbox" ? t("Upload-Link") : s.content_kind === "file" ? t("Einzeldatei") : s.content_kind === "directory" ? t("Ordner") : t("Mehrere Elemente")}>{s.content_kind === "inbox" ? <Inbox size={16}/> : s.content_kind === "file" ? <File size={16}/> : s.content_kind === "directory" ? <Folder size={16}/> : <Files size={16}/>}</span><button type="button" className="share-slug" title={t("Link kopieren")} aria-label={t("Link /{0} kopieren", s.slug)} onClick={() => void run(async () => {
                         await navigator.clipboard.writeText(`${savedLinkOrigin}/${s.slug}`);
-                        setNotice("Link kopiert.", `share:${s.id}`);
+                        setNotice(t("Link kopiert."), `share:${s.id}`);
                       })}>/{s.slug}</button></div>
                       <div className="link-metadata">
-                      {!s.active && <span className="share-expiry">Deaktiviert</span>}
-                      {s.content_kind !== "inbox" && <span
-                        className="share-stat"
-                        title="Downloadstarts einschließlich fortgesetzter Anfragen"
-                      >
-                        <Download size={15} aria-label="Downloadstarts" /> {analytics?.links.find(
-                          (x) =>
-                            x.slug === s.slug && x.type === "download_start",
-                        )?.count ?? 0}
-                      </span>}
-                      {s.expires_at && <span className="share-expiry" title={`Ablauf: ${formatTimestamp(s.expires_at, dateTimeSettings, navigator.language)}`}><ProtectionIcon kind="calendar"/>{Date.parse(s.expires_at) <= clockNow ? <CircleAlert size={15} aria-label="Abgelaufen"/> : formatRemaining(s.expires_at, clockNow, dateLocale)}</span>}
-                      {!!s.has_password && <button type="button" className="link-password-state" title={s.has_copyable_password ? "Passwort kopieren" : "Passwort zum Kopieren einmal neu setzen"} aria-label="Passwort kopieren" onClick={() => void run(() => copyLinkPassword(s))}><ProtectionIcon kind="lock"/></button>}
+                      {!s.active && <span className="share-expiry">{t("Deaktiviert")}</span>}
+                      <StatisticsLink className="share-stat" slug={s.slug} icon={Eye} label={t("Aufrufe")}
+                        count={analytics?.links.find(x => x.slug === s.slug && x.type === "view")?.count ?? 0} />
+                      {s.content_kind !== "inbox" && <StatisticsLink className="share-stat" slug={s.slug} icon={Download} label={t("Downloadstarts")}
+                        title={t("Downloadstarts einschließlich fortgesetzter Anfragen")}
+                        count={analytics?.links.find(x => x.slug === s.slug && x.type === "download_start")?.count ?? 0} />}
+                      {s.expires_at && <span className="share-expiry" title={t("Ablauf: {0}", formatTimestamp(s.expires_at, dateTimeSettings, navigator.language))}><ProtectionIcon kind="calendar"/>{Date.parse(s.expires_at) <= clockNow ? <CircleAlert size={15} aria-label={t("Abgelaufen")}/> : formatRemaining(s.expires_at, clockNow, dateLocale)}</span>}
+                      {!!s.has_password && <button type="button" className="link-password-state" title={s.has_copyable_password ? t("Passwort kopieren") : t("Passwort zum Kopieren einmal neu setzen")} aria-label={t("Passwort kopieren")} onClick={() => void run(() => copyLinkPassword(s))}><ProtectionIcon kind="lock"/></button>}
                       </div>
                       <div className="managed-actions">
                         {!!s.upload_received && <a className="share-action" href={`/api/shares/${s.id}/inbox.zip`} aria-label={`Eingänge für /${s.slug} herunterladen`} title="Eingänge als ZIP herunterladen"><Inbox size={16} aria-hidden="true" /></a>}
-                        <a className="share-action" href="#qrcodes" aria-label={`QR-Code für Freigabe /${s.slug} erstellen`} title="QR-Code erstellen" onClick={() => {setQrSelection({slug:s.slug}); setQrOpened(true);}}><QrCode size={16} aria-hidden="true"/></a>
-                        <button type="button" className="share-action" title="Bearbeiten" aria-label="Freigabe bearbeiten" aria-expanded={editingShare === s.id} onClick={() => setEditingShare(editingShare === s.id ? null : s.id)}><ActionIcon kind="pen" /></button>
+                        <a className="share-action" href="#qrcodes" aria-label={t("QR-Code für Freigabe /{0} erstellen", s.slug)} title={t("QR-Code erstellen")} onClick={() => {setQrSelection({slug:s.slug}); setQrOpened(true);}}><QrCode size={16} aria-hidden="true"/></a>
+                        <button type="button" className="share-action" title={t("Bearbeiten")} aria-label={t("Freigabe bearbeiten")} aria-expanded={editingShare === s.id} onClick={() => setEditingShare(editingShare === s.id ? null : s.id)}><ActionIcon kind="pen" /></button>
 
                       </div>
                     </div>
@@ -996,7 +1045,7 @@ function App() {
                       onError={setError}
                       onClose={() => setEditingShare(null)}
                       onDelete={() => {
-                        if (!window.confirm(`Freigabe /${s.slug} in den Papierkorb verschieben? Der Zugriff endet sofort.`)) return;
+                        if (!window.confirm(t("Freigabe /{0} in den Papierkorb verschieben? Der Zugriff endet sofort.", s.slug))) return;
                         void run(async () => { await api(`/api/shares/${s.id}`, {method:"DELETE"}); setEditingShare(null); await refresh(); });
                       }}
                       onSave={async (payload) => {
@@ -1013,7 +1062,7 @@ function App() {
                           setError(
                             e instanceof Error
                               ? e.message
-                              : "Ein Fehler ist aufgetreten.",
+                              : t("Ein Fehler ist aufgetreten."),
                           );
                           return false;
                         }
@@ -1025,28 +1074,23 @@ function App() {
                   <li key={l.id}>
                     <div className="managed-row share-table-row link-table-row">
                       <div className="link-identity">
-                      <span className="share-kind" role="img" aria-label="Kurzlink" title="Kurzlink"><Link2 size={16}/></span><button type="button" className="share-slug" title="Link kopieren" aria-label={`Link /${l.slug} kopieren`} onClick={() => void run(async () => {
+                      <span className="share-kind" role="img" aria-label={t("Kurzlink")} title={t("Kurzlink")}><Link2 size={16}/></span><button type="button" className="share-slug" title={t("Link kopieren")} aria-label={t("Link /{0} kopieren", l.slug)} onClick={() => void run(async () => {
                         await navigator.clipboard.writeText(`${savedLinkOrigin}/${l.slug}`);
-                        setNotice("Link kopiert.", `link:${l.id}`);
+                        setNotice(t("Link kopiert."), `link:${l.id}`);
                       })}>/{l.slug}</button>
                       <span className="link-target" title={l.target_url}>{l.target_url}</span>
                       </div>
                       <div className="link-metadata">
-                        {l.expires_at && <span className="share-expiry" title={`Ablauf: ${formatTimestamp(l.expires_at, dateTimeSettings, navigator.language)}`}><ProtectionIcon kind="calendar"/>{Date.parse(l.expires_at) <= clockNow ? <CircleAlert size={15} aria-label="Abgelaufen"/> : formatRemaining(l.expires_at, clockNow, dateLocale)}</span>}{!!l.has_password && <button type="button" className="link-password-state" title={l.has_copyable_password ? "Passwort kopieren" : "Passwort zum Kopieren einmal neu setzen"} aria-label="Passwort kopieren" onClick={() => void run(() => copyLinkPassword(l))}><ProtectionIcon kind="lock"/></button>}
-                      <span
-                        className="link-stat"
-                        title="Gezählte Weiterleitungen innerhalb der Aufbewahrungsdauer"
-                      >
-                        <BarChart3 size={15} aria-label="Weiterleitungen" /> {analytics?.links.find(
-                          (x) => x.slug === l.slug && x.type === "redirect",
-                        )?.count ?? 0}
-                      </span>
+                        {l.expires_at && <span className="share-expiry" title={t("Ablauf: {0}", formatTimestamp(l.expires_at, dateTimeSettings, navigator.language))}><ProtectionIcon kind="calendar"/>{Date.parse(l.expires_at) <= clockNow ? <CircleAlert size={15} aria-label={t("Abgelaufen")}/> : formatRemaining(l.expires_at, clockNow, dateLocale)}</span>}{!!l.has_password && <button type="button" className="link-password-state" title={l.has_copyable_password ? t("Passwort kopieren") : t("Passwort zum Kopieren einmal neu setzen")} aria-label={t("Passwort kopieren")} onClick={() => void run(() => copyLinkPassword(l))}><ProtectionIcon kind="lock"/></button>}
+                      <StatisticsLink className="link-stat" slug={l.slug} icon={BarChart3} label={t("Weiterleitungen")}
+                        title={t("Gezählte Weiterleitungen innerhalb der Aufbewahrungsdauer")}
+                        count={analytics?.links.find(x => x.slug === l.slug && x.type === "redirect")?.count ?? 0} />
                       </div>
                       <div className="managed-actions">
-                        <a className="share-action" href="#qrcodes" aria-label={`QR-Code für Kurzlink /${l.slug} erstellen`} title="QR-Code erstellen" onClick={() => {setQrSelection({slug:l.slug}); setQrOpened(true);}}><QrCode size={16} aria-hidden="true"/></a>
+                        <a className="share-action" href="#qrcodes" aria-label={t("QR-Code für Kurzlink /{0} erstellen", l.slug)} title={t("QR-Code erstellen")} onClick={() => {setQrSelection({slug:l.slug}); setQrOpened(true);}}><QrCode size={16} aria-hidden="true"/></a>
                         <button
                           className="share-action"
-                          title="Bearbeiten" aria-label="Kurzlink bearbeiten" aria-expanded={editingLink === l.id}
+                          title={t("Bearbeiten")} aria-label={t("Kurzlink bearbeiten")} aria-expanded={editingLink === l.id}
                           aria-controls={`link-editor-${l.id}`}
                           onClick={() => {
                             if (editingLink === l.id) setEditingLink(null);
@@ -1084,7 +1128,7 @@ function App() {
                         }}
                       >
                         <label className="compact-field">
-                          <span>Zieladresse</span>
+                          <span>{t("Zieladresse")}</span>
                           <input
                             type="url"
                             required
@@ -1093,7 +1137,7 @@ function App() {
                           />
                         </label>
                         <label className="compact-field">
-                          <span>Kurzname</span>
+                          <span>{t("Kurzname")}</span>
                           <input
                             required
                             value={editSlug}
@@ -1102,14 +1146,14 @@ function App() {
                         </label>
                         <div className="link-editor-actions">
                           <LinkOptions dateTimeSettings={dateTimeSettings} expiresAt={editLinkExpiry} password={editLinkPassword || ""} passwordSaved={editLinkPassword === undefined && !!l.has_password} onExpiry={setEditLinkExpiry} onPassword={setEditLinkPassword}/>
-                          <button type="button" className="share-action delete-action" aria-label={`Kurzlink /${l.slug} löschen`} title="Kurzlink löschen" onClick={() => {
-                            if (!window.confirm(`Kurzlink /${l.slug} in den Papierkorb verschieben? Der Zugriff endet sofort.`)) return;
-                            void run(async () => { await api(`/api/links/${l.id}`, {method:"DELETE"}); setEditingLink(null); await refresh(); setNotice("Kurzlink gelöscht.", `link:${l.id}`); });
+                          <button type="button" className="share-action delete-action" aria-label={t("Kurzlink /{0} löschen", l.slug)} title={t("Kurzlink löschen")} onClick={() => {
+                            if (!window.confirm(t("Kurzlink /{0} in den Papierkorb verschieben? Der Zugriff endet sofort.", l.slug))) return;
+                            void run(async () => { await api(`/api/links/${l.id}`, {method:"DELETE"}); setEditingLink(null); await refresh(); setNotice(t("Kurzlink gelöscht."), `link:${l.id}`); });
                           }}><DeleteIcon/></button>
-                          <button type="submit" className="share-action" aria-label="Änderungen speichern" title="Änderungen speichern"><Save className="save-icon" size={16} aria-hidden="true"/></button>
+                          <button type="submit" className="share-action" aria-label={t("Änderungen speichern")} title={t("Änderungen speichern")}><Save className="save-icon" size={16} aria-hidden="true"/></button>
                           <button
                             type="button"
-                            className="share-action" aria-label="Bearbeitung schließen" title="Abbrechen"
+                            className="share-action" aria-label={t("Bearbeitung schließen")} title={t("Abbrechen")}
                             onClick={() => setEditingLink(null)}
                           >
                             <X size={16} aria-hidden="true"/>
@@ -1119,7 +1163,7 @@ function App() {
                     )}
                   </li>
                 ))}
-                {visibleShares.length === 0 && visibleLinks.length === 0 && <li className="empty-state">{shares.length + links.length === 0 ? "Noch keine Freigabe erstellt." : "Keine passenden Freigaben gefunden."}</li>}
+                {visibleShares.length === 0 && visibleLinks.length === 0 && <li className="empty-state">{shares.length + links.length === 0 ? t("Noch keine Freigabe erstellt.") : t("Keine passenden Freigaben gefunden.")}</li>}
               </ul>
               <details className="create-panel share-create-panel" ref={shareCreateRef}>
                 <summary>＋ Neue Freigabe</summary>
@@ -1143,7 +1187,7 @@ function App() {
                 >
                   <div className="link-create-fields">
                   <label className="compact-field">
-                    <span>Zieladresse</span>
+                    <span>{t("Zieladresse")}</span>
                     <input
                       type="url"
                       required
@@ -1152,7 +1196,7 @@ function App() {
                     />
                   </label>
                   <label className="compact-field">
-                    <span>Kurzname</span>
+                    <span>{t("Kurzname")}</span>
                     <input
                       required
                       value={linkSlug}
@@ -1160,12 +1204,12 @@ function App() {
                     />
                   </label>
                   </div>
-                  <div className="link-create-actions"><LinkOptions dateTimeSettings={dateTimeSettings} expiresAt={linkExpiry} password={linkPassword} onExpiry={setLinkExpiry} onPassword={setLinkPassword}/><button type="submit">Erstellen</button><button type="button" className="share-action" aria-label="Kurzlink-Erstellung abbrechen" title="Abbrechen" onClick={() => {if(shareCreateRef.current) {shareCreateRef.current.open=false; shareCreateRef.current.querySelector("summary")?.focus();}}}><X size={18} aria-hidden="true" /></button></div>
+                  <div className="link-create-actions"><LinkOptions dateTimeSettings={dateTimeSettings} expiresAt={linkExpiry} password={linkPassword} onExpiry={setLinkExpiry} onPassword={setLinkPassword}/><button type="submit">{t("Erstellen")}</button><button type="button" className="share-action" aria-label={t("Kurzlink-Erstellung abbrechen")} title={t("Abbrechen")} onClick={() => {if(shareCreateRef.current) {shareCreateRef.current.open=false; shareCreateRef.current.querySelector("summary")?.focus();}}}><X size={18} aria-hidden="true" /></button></div>
                 </form> : <form className="share-create-form"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void run(async () => {
-                      if(sharePassword && sharePassword.length < 12) throw new Error("Das Freigabepasswort muss mindestens 12 Zeichen haben.");
+                      if(sharePassword && sharePassword.length < 12) throw new Error(t("Das Freigabepasswort muss mindestens 12 Zeichen haben."));
                       await post("/api/shares", {
                         description,
                         slug,
@@ -1185,13 +1229,13 @@ function App() {
                       setSharePassword("");
                       setExpires("");
                       await refresh();
-                      setNotice("Freigabe erstellt.", "share:create");
+                      setNotice(t("Freigabe erstellt."), "share:create");
                     });
                   }}
                 >
-                  <label className="compact-field"><span>Beschreibung (optional)</span><input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
+                  <label className="compact-field"><span>{t("Beschreibung (optional)")}</span><input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
                   <label className="compact-field">
-                    <span>Kurzname</span>
+                    <span>{t("Kurzname")}</span>
                     <input
                       required
                       value={slug}
@@ -1235,12 +1279,12 @@ function App() {
                   {sources.filter(item => item.id !== "sharelyze-uploads").map((item) => <li key={item.id}>
                     <button type="button" className="source-open" onClick={() => { setSource(item.id); setPath(""); }}><Folder size={16} aria-hidden="true" />{item.name}</button>
                   </li>)}
-                  {sources.every(item => item.id === "sharelyze-uploads") && <li className="empty-state">Keine Speicherquellen verfügbar.</li>}
+                  {sources.every(item => item.id === "sharelyze-uploads") && <li className="empty-state">{t("Keine Speicherquellen verfügbar.")}</li>}
                 </ul>}
                 {shareMode === "existing" && source && (
                   <>
-                    <div className="picker-header"><div className="breadcrumbs" aria-label="Aktueller Ordner">
-                      <button type="button" className="breadcrumbs-home" aria-label="Speicherquellen" title="Speicherquellen" onClick={() => { setSource(""); setPath(""); }}><picture aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcSet="/logo-dark-transparent.svg" /><img src="/logo-light-transparent.svg" width="20" height="20" alt="" /></picture></button> / {" "}
+                    <div className="picker-header"><div className="breadcrumbs" aria-label={t("Aktueller Ordner")}>
+                      <button type="button" className="breadcrumbs-home" aria-label={t("Speicherquellen")} title={t("Speicherquellen")} onClick={() => { setSource(""); setPath(""); }}><picture aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcSet="/logo-dark-transparent.svg" /><img src="/logo-light-transparent.svg" width="20" height="20" alt="" /></picture></button> / {" "}
                       <button type="button" onClick={() => setPath("")}>
                         {sources.find((s) => s.id === source)?.name}
                       </button>
@@ -1264,20 +1308,20 @@ function App() {
                     </div>
                     <div className="picker-toolbar">
                       <div className="picker-actions">
-                        <button type="button" className="picker-button" disabled={browseLoading || browseError} onClick={() => addItems([{ sourceId: source, path, kind: "directory" }])}><Folder size={16} aria-hidden="true"/>Ordner auswählen</button>
-                        <button type="button" className="picker-button" disabled={browseLoading || entries.length === 0} onClick={() => addItems(entries.map(entry => ({ sourceId: source, path: [path, entry.name].filter(Boolean).join("/"), kind: entry.kind })))}><Files size={16} aria-hidden="true"/>Sichtbare auswählen</button>
+                        <button type="button" className="picker-button" disabled={browseLoading || browseError} onClick={() => addItems([{ sourceId: source, path, kind: "directory" }])}><Folder size={16} aria-hidden="true"/>{t("Ordner auswählen")}</button>
+                        <button type="button" className="picker-button" disabled={browseLoading || entries.length === 0} onClick={() => addItems(entries.map(entry => ({ sourceId: source, path: [path, entry.name].filter(Boolean).join("/"), kind: entry.kind })))}><Files size={16} aria-hidden="true"/>{t("Sichtbare auswählen")}</button>
                       </div>
                     </div></div>
-                    <ul className="file-list folder-entries" tabIndex={0} aria-label="Ordnerinhalt">
+                    <ul className="file-list folder-entries" tabIndex={0} aria-label={t("Ordnerinhalt")}>
                       {entries.map((e) => (
                           <li key={e.name}>
                             <div className="folder-entry">
-                              <input type="checkbox" aria-label={`${e.name} auswählen`} checked={selected.some(x => x.sourceId === source && x.path === [path, e.name].filter(Boolean).join("/"))} onChange={() => toggle(e)} />
+                              <input type="checkbox" aria-label={t("{0} auswählen", e.name)} checked={selected.some(x => x.sourceId === source && x.path === [path, e.name].filter(Boolean).join("/"))} onChange={() => toggle(e)} />
                               {e.kind === "directory" ? <button type="button" className="folder-entry-open" onClick={() => setPath([path, e.name].filter(Boolean).join("/"))}><Folder size={16} aria-hidden="true" />{e.name}</button> : <span className="folder-entry-file"><File size={16} aria-hidden="true" />{e.name}</span>}
                             </div>
                           </li>
                         ))}
-                      {!browseLoading && !browseError && entries.length === 0 && <li className="empty-state">Dieser Ordner ist leer.</li>}
+                      {!browseLoading && !browseError && entries.length === 0 && <li className="empty-state">{t("Dieser Ordner ist leer.")}</li>}
                     </ul>
                   </>
                 )}
@@ -1305,66 +1349,81 @@ function App() {
               </details>
             </section>
             <section id="qrcodes" hidden={view !== "qrcodes"}>
-              {qrOpened && <React.Suspense fallback={<p role="status">QR-Werkbank wird geladen …</p>}><QrCodes selection={qrSelection} origin={savedLinkOrigin || defaultOrigin} links={[...links,...shares]} onCreateLink={async url => { const created=await api<{id:string;slug:string;url:string}>("/api/links",{method:"POST",body:JSON.stringify({url})});setLinks(current => [{id:created.id,slug:created.slug,target_url:created.url,active:1,expires_at:null,has_password:0,has_copyable_password:0},...current.filter(link=>link.id!==created.id)]);return created; }}/></React.Suspense>}
+              {qrOpened && <React.Suspense fallback={<p role="status">{t("QR-Werkbank wird geladen …")}</p>}><QrCodes selection={qrSelection} origin={savedLinkOrigin || defaultOrigin} links={[...links,...shares]} onCreateLink={async url => { const created=await api<{id:string;slug:string;url:string}>("/api/links",{method:"POST",body:JSON.stringify({url})});setLinks(current => [{id:created.id,slug:created.slug,target_url:created.url,active:1,expires_at:null,has_password:0,has_copyable_password:0},...current.filter(link=>link.id!==created.id)]);return created; }}/></React.Suspense>}
             </section>
             <section id="statistiken" hidden={view !== "statistiken"}>
-              <Statistics data={analytics} dateTimeSettings={dateTimeSettings} />
+              <Statistics data={analytics} dateTimeSettings={dateTimeSettings} slug={statisticsSlug}
+                onSlugChange={slug => { location.hash = statisticsHref(slug); }} />
             </section>
             <section id="einstellungen" hidden={view !== "einstellungen"}>
-              <h1>Einstellungen</h1>
-              <SettingsSection title="Öffentliche Linkadresse" help={<>Die Adresse ändert weder DNS noch Reverse Proxy oder den geschützten Admin-Ursprung. Für die Anmeldung muss <code>PUBLIC_ORIGIN</code> weiterhin zur verwendeten Adresse passen. Standard: {defaultOrigin}</>}>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void run(async () => {
-                      const result = await api<{ publicLinkOrigin: string }>(
-                        "/api/settings",
-                        {
-                          method: "PUT",
-                          body: JSON.stringify({ publicLinkOrigin }),
-                        },
-                      );
-                      setPublicLinkOrigin(result.publicLinkOrigin);
-                      setSavedLinkOrigin(result.publicLinkOrigin);
-                      setNotice("Linkadresse gespeichert.", "settings:link-origin");
-                    });
-                  }}
-                >
-                  <label className="compact-field">
-                    <span>Domain</span>
-                    <input
-                      type="url"
-                      required
-                      value={publicLinkOrigin}
-                      onChange={(e) => {
-                        setPublicLinkOrigin(e.target.value);
-                        setNotice("");
-                      }}
-                    />
-                  </label>
-                  <button disabled={publicLinkOrigin === savedLinkOrigin}>
-                    Änderungen speichern
-                  </button>
-                </form>
-              </SettingsSection>
-              <TrustedProxySettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:proxies")}/>
-              <StorageSettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:storage")}/>
-              <TrashSettings request={api} dateTimeSettings={dateTimeSettings} onChanged={refresh} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:trash")}/>
-              <RegionTimeSettings value={dateTimeSettings} onChange={setDateTimeSettings} notify={(message,error)=>error ? setError(message) : setNotice(message,"settings:datetime")}/>
-              <SlugDefaults onSaved={() => void run(async () => {
-                const [link, share] = await Promise.all([post("/api/slugs/suggest", {}) as Promise<{slug:string}>, post("/api/slugs/suggest", {}) as Promise<{slug:string}>]);
-                if(!linkSlugEdited.current) setLinkSlug(link.slug); if(!shareSlugEdited.current) setSlug(share.slug);
-              })} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:slugs")}/>
-              <SettingsSection title="Speicherquellen" help={<>Verzeichnisse in Docker Compose lesend unter <code>/sources/Name</code> oder <code>/share/Name</code> einbinden. Nach einem Container-Neustart erscheinen sie hier als „Name“.</>}>
-                <ul className="stat-list">
-                  {sources.map((s) => (
-                    <li key={s.id}>
-                      <span>{s.name}</span>
-                      <small>{s.id}</small>
-                    </li>
-                  ))}
-                </ul>
-              </SettingsSection>
+              <SettingsLayout
+                links={<>
+                  <SettingsItem id="origin">
+                    <SettingsSection title={t("Öffentliche Linkadresse")} help={<>{t("Die Adresse ändert weder DNS noch Reverse Proxy oder den geschützten Admin-Ursprung. Für die Anmeldung muss")} <code>PUBLIC_ORIGIN</code> {t("weiterhin zur verwendeten Adresse passen. Standard:")} {defaultOrigin}</>}>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void run(async () => {
+                            const result = await api<{ publicLinkOrigin: string }>(
+                              "/api/settings",
+                              {
+                                method: "PUT",
+                                body: JSON.stringify({ publicLinkOrigin }),
+                              },
+                            );
+                            setPublicLinkOrigin(result.publicLinkOrigin);
+                            setSavedLinkOrigin(result.publicLinkOrigin);
+                            setNotice(t("Linkadresse gespeichert."), "settings:link-origin");
+                          });
+                        }}
+                      >
+                        <label className="compact-field">
+                          <span>{t("Domain")}</span>
+                          <input
+                            type="url"
+                            required
+                            value={publicLinkOrigin}
+                            onChange={(e) => {
+                              setPublicLinkOrigin(e.target.value);
+                              setNotice("");
+                            }}
+                          />
+                        </label>
+                        <button disabled={publicLinkOrigin === savedLinkOrigin}>
+                          {t("Änderungen speichern")}</button>
+                      </form>
+                    </SettingsSection>
+                  </SettingsItem>
+                  <SettingsItem id="slugs">
+                    <SlugDefaults onSaved={() => void run(async () => {
+                      const [link, share] = await Promise.all([post("/api/slugs/suggest", {}) as Promise<{slug:string}>, post("/api/slugs/suggest", {}) as Promise<{slug:string}>]);
+                      if(!linkSlugEdited.current) setLinkSlug(link.slug); if(!shareSlugEdited.current) setSlug(share.slug);
+                    })} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:slugs")}/>
+                  </SettingsItem>
+                </>}
+                privacy={<>
+                  <SettingsItem id="proxy"><TrustedProxySettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:proxies")}/></SettingsItem>
+                  <SettingsItem id="geo"><GeoIpSettings/></SettingsItem>
+                </>}
+                storage={<>
+                  <SettingsItem id="sources">
+                    <SettingsSection title={t("Speicherquellen")} help={<>{t("Verzeichnisse in Docker Compose lesend unter")} <code>/sources/Name</code> {t("oder")} <code>/share/Name</code> {t("einbinden. Nach einem Container-Neustart erscheinen sie hier als „Name“.")}</>}>
+                      <ul className="stat-list">
+                        {sources.map((s) => (
+                          <li key={s.id}>
+                            <span>{s.name}</span>
+                            <small>{s.id}</small>
+                          </li>
+                        ))}
+                      </ul>
+                    </SettingsSection>
+                  </SettingsItem>
+                  <SettingsItem id="uploads"><UploadFilterSettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:storage")}/></SettingsItem>
+                  <SettingsItem id="trash"><TrashSettings request={api} dateTimeSettings={dateTimeSettings} onChanged={refresh} notify={(message, error) => error ? setError(message) : setNotice(message, "settings:trash")}/></SettingsItem>
+                  <StorageSettings notify={(message,error) => error ? setError(message) : setNotice(message,"settings:storage")}/>
+                </>}
+                display={<SettingsItem id="region"><RegionTimeSettings value={dateTimeSettings} onChange={setDateTimeSettings} notify={(message,error)=>error ? setError(message) : setNotice(message,"settings:datetime")}/></SettingsItem>}
+              />
             </section>
           </div>
         </div>

@@ -1,7 +1,9 @@
+import { t } from "./i18n";
 import { CampaignFilters,type TelemetryReport } from "./StatisticsTelemetry";
 import type { DateTimeSettings } from "../../backend/src/date-time-settings";
 import { resolvedDateTime } from "./date-time";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Filter } from "lucide-react";
 import { StatisticsCalendar } from "./StatisticsCalendar";
 import { StatisticsChart } from "./StatisticsChart";
 import { type Timeline } from "../../shared/analytics-timeline";
@@ -26,12 +28,17 @@ const utcDate = (date = new Date()) => date.toISOString().slice(0,10);
 const defaultFrom = () => utcDate(new Date(Date.now()-89*86400000));
 async function analyticsGet<T>(path: string, signal: AbortSignal): Promise<T> {
   const response=await fetch(path,{signal});
-  if(!response.ok) throw new Error(response.status===400 ? "Bitte einen gültigen Zeitraum von höchstens 366 Tagen auswählen." : "Statistik konnte nicht geladen werden. Bitte erneut versuchen.");
+  if(!response.ok) throw new Error(response.status===400 ? t("Bitte einen gültigen Zeitraum von höchstens 366 Tagen auswählen.") : t("Statistik konnte nicht geladen werden. Bitte erneut versuchen."));
   return response.json();
 }
-export function Statistics({data,dateTimeSettings}:{data:Analytics|null;dateTimeSettings:DateTimeSettings}) {
+export function Statistics({data,dateTimeSettings,slug,onSlugChange}:{
+  data: Analytics | null;
+  dateTimeSettings: DateTimeSettings;
+  slug: string;
+  onSlugChange: (slug: string) => void;
+}) {
   const locale=resolvedDateTime(dateTimeSettings,navigator.language).locale;
-  const [slug,setSlug]=useState(""),[traffic,setTraffic]=useState("all"),[query,setQuery]=useState(""),[search,setSearch]=useState("");
+  const [traffic,setTraffic]=useState("all"),[query,setQuery]=useState(""),[search,setSearch]=useState("");
   const [period,setPeriod]=useState("90"),[from,setFrom]=useState(defaultFrom),[to,setTo]=useState(()=>utcDate()),[day,setDay]=useState(()=>utcDate());
   const [report,setReport]=useState<Report|null>(null),[timeline,setTimeline]=useState<Timeline|null>(null);
   const [loading,setLoading]=useState(true),[error,setError]=useState(""),[revision,setRevision]=useState(0);
@@ -40,6 +47,8 @@ export function Statistics({data,dateTimeSettings}:{data:Analytics|null;dateTime
   const rangeTo=period==="custom" ? to : period==="day" ? day : utcDate();
   const resolution=period==="live" ? "minute" : period==="day" ? "hour" : "day";
   const valid=!!rangeFrom && !!rangeTo && rangeFrom<=rangeTo && Date.parse(rangeTo)-Date.parse(rangeFrom)<366*86400000;
+  const filterPanelId = useId();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [campaignFilter,setCampaignFilter]=useState({source:"",medium:"",campaign:""});
   const filters=new URLSearchParams({...Object.fromEntries(Object.entries(campaignFilter).filter(([,value]) => !!value)),...(slug ? {slug} : {}),from:rangeFrom,to:rangeTo,traffic,...(search ? {q:search} : {})}).toString();
   useEffect(()=>{
@@ -60,18 +69,67 @@ export function Statistics({data,dateTimeSettings}:{data:Analytics|null;dateTime
     return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",visible);};
   },[]);
   const choices=Array.from(new Set([...(data?.links.map(link=>link.slug)??[]),...(report?.links.map(link=>link.slug)??[]),...(slug?[slug]:[])])).sort();
+  const activeFilters = [
+    search && t("Suche: {0}", search),
+    traffic !== "all" && t("Traffic gefiltert"),
+    Object.values(campaignFilter).some(Boolean) && t("Kampagne gefiltert"),
+  ].filter(Boolean);
+  const filterLabel = [t("Weitere Filter"), ...activeFilters].join(" · ");
+
   return <div className="statistics-page">
-    <div className="page-heading"><div><p className="eyebrow">DEINE FREIGABEN IM BLICK</p><h1>Statistiken</h1><p>Gelegentliche Abrufe und lange Zeiträume im Blick.</p></div></div>
-    <div className="statistics-scope"><label>Link <select value={slug} onChange={e=>setSlug(e.target.value)}><option value="">Alle Links</option>{choices.map(value=><option key={value} value={value}>/{value}</option>)}</select></label><div className="statistics-periods" aria-label="Zeitraum">{["90","30","7","day","live","custom"].map(value=><button key={value} type="button" aria-pressed={period===value} onClick={()=>{setPeriod(value);}}>{value==="day"?"Tag":value==="live"?"Live":value==="custom"?"Zeitraum":value+" Tage"}</button>)}</div></div>
-    {period==="custom" && <div className="statistics-dates"><label>Von (UTC) <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Bis (UTC) <input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><span>Bis zu 366 Tage gemeinsam</span></div>}
-    {period==="day" && <div className="statistics-dates"><label>Tag (UTC) <input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label></div>}
-    <details className="statistics-filter-panel"><summary>Weitere Filter{search ? ` · Suche: ${search}` : ""}{traffic!=="all" ? " · Traffic gefiltert" : ""}{Object.values(campaignFilter).some(Boolean) ? " · Kampagne gefiltert" : ""}</summary><div className="stat-filters analytics-filters"><label className="compact-field"><span>Traffic</span><select value={traffic} onChange={e=>setTraffic(e.target.value)}><option value="all">Alle Ereignisse</option><option value="human">Ohne erkannte Bots / Vorladen</option><option value="bots">Bots / Vorladen</option></select></label><form className="analytics-search" onSubmit={e=>{e.preventDefault();setSearch(query.trim());}}><input aria-label="IP, Standort, Gerät oder Browser suchen" placeholder="IP, Standort, Gerät …" maxLength={256} value={query} onChange={e=>setQuery(e.target.value)}/><button>Suchen</button>{search && <button type="button" className="secondary" onClick={()=>{setSearch("");setQuery("");}}>Zurücksetzen</button>}</form></div><CampaignFilters value={campaignFilter} onApply={setCampaignFilter}/></details>
-    {!valid && <p role="alert">Bitte einen gültigen Zeitraum von höchstens 366 Tagen auswählen.</p>}
-    {error && <p role="alert">{error}{timeline ? " Angezeigt wird der letzte erfolgreich geladene Stand." : ""}</p>}
-    {loading && <p role="status">Statistik wird geladen …</p>}
+    <div className="page-heading"><div><p className="eyebrow">{t("DEINE FREIGABEN IM BLICK")}</p><h1>{t("Statistiken")}</h1><p>{t("Gelegentliche Abrufe und lange Zeiträume im Blick.")}</p></div></div>
+    <div className="statistics-scope">
+      <div className="statistics-link-controls">
+        <select aria-label={t("Link")} value={slug} onChange={event => onSlugChange(event.target.value)}>
+          <option value="">{t("Alle Links")}</option>
+          {choices.map(value => <option key={value} value={value}>/{value}</option>)}
+        </select>
+        <button type="button" className={filtersOpen || activeFilters.length ? "statistics-filter-toggle share-filter active" : "statistics-filter-toggle share-filter"}
+          aria-expanded={filtersOpen} aria-controls={filterPanelId} aria-label={filterLabel} title={filterLabel}
+          onClick={() => setFiltersOpen(open => !open)}>
+          <Filter size={16} aria-hidden="true" />
+          {activeFilters.length > 0 && <span className="statistics-filter-dot" aria-hidden="true" />}
+        </button>
+      </div>
+      <div className="statistics-periods share-filters link-filters" role="group" aria-label={t("Zeitraum")}>
+        {[
+          ["90", t("90 Tage")], ["30", t("30 Tage")], ["7", t("7 Tage")], ["day", t("Tag")],
+          ["live", t("Live")], ["custom", t("Zeitraum")],
+        ].map(([value, label]) => (
+          <button key={value} type="button" className={period === value ? "share-filter active" : "share-filter"}
+            aria-pressed={period === value} onClick={() => setPeriod(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+    {period==="custom" && <div className="statistics-dates"><label>{t("Von (UTC)")} <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t("Bis (UTC)")} <input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><span>{t("Bis zu 366 Tage gemeinsam")}</span></div>}
+    {period==="day" && <div className="statistics-dates"><label>{t("Tag (UTC)")} <input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label></div>}
+    <div className="statistics-filter-panel" id={filterPanelId} hidden={!filtersOpen}>
+      <div className="stat-filters analytics-filters">
+        <label className="compact-field">
+          <span>{t("Traffic")}</span>
+          <select value={traffic} onChange={event => setTraffic(event.target.value)}>
+            <option value="all">{t("Alle Ereignisse")}</option>
+            <option value="human">{t("Ohne erkannte Bots / Vorladen")}</option>
+            <option value="bots">{t("Bots / Vorladen")}</option>
+          </select>
+        </label>
+        <form className="analytics-search" onSubmit={event => {event.preventDefault(); setSearch(query.trim());}}>
+          <input aria-label={t("IP, Standort, Gerät oder Browser suchen")} placeholder={t("IP, Standort, Gerät …")}
+            maxLength={256} value={query} onChange={event => setQuery(event.target.value)} />
+          <button>{t("Suchen")}</button>
+          {search && <button type="button" className="secondary" onClick={() => {setSearch(""); setQuery("");}}>{t("Zurücksetzen")}</button>}
+        </form>
+      </div>
+      <CampaignFilters value={campaignFilter} onApply={setCampaignFilter} />
+    </div>
+    {!valid && <p role="alert">{t("Bitte einen gültigen Zeitraum von höchstens 366 Tagen auswählen.")}</p>}
+    {error && <p role="alert">{error}{timeline ? t(" Angezeigt wird der letzte erfolgreich geladene Stand.") : ""}</p>}
+    {loading && <p role="status">{t("Statistik wird geladen …")}</p>}
     {timeline && report && <>
       <div className="statistics-chart-card"><StatisticsChart key={filters+resolution} timeline={timeline} locale={locale}/>
-        {!report.total && <p className="empty-state">Keine Ereignisse in diesem Zeitraum. Hier darf es ruhig sein.</p>}
+        {!report.total && <p className="empty-state">{t("Keine Ereignisse in diesem Zeitraum. Hier darf es ruhig sein.")}</p>}
       </div>
     </>}
     {timeline && <StatisticsCalendar key={filters} timeline={timeline} locale={locale} selection={null} onSelect={timestamp=>{setDay(timestamp.slice(0,10));setPeriod("day");}}/>}

@@ -10,7 +10,7 @@ Nutzerkontext: private Freigaben an Familie und Freunde, sehr wenige Aufrufe üb
 | Abruf-Tagebuch | `02-tagebuch-overview.html` | `02-tagebuch-detail.html` |
 | Langzeit-Album | `03-album-overview.html` | `03-album-detail.html` |
 
-Alle Dateien enthalten CSS, JavaScript, ShareLyze-Logo und Lucide-SVGs und lassen sich offline öffnen. Jede Seite erlaubt zusätzlich den lokalen Wechsel zwischen Konzepten und Übersicht/Einzel-Link. Kein Server erforderlich. Generator: `python3 docs/design/private-statistics/generate.py`.
+Alle Dateien enthalten CSS, JavaScript, ShareLyze-Logo und Lucide-SVGs und lassen sich offline öffnen. Jede Seite erlaubt zusätzlich den lokalen Wechsel zwischen Konzepten und Übersicht/Einzel-Link. Kein Server erforderlich. Generator: `python3 docs/prototyping/private-statistics/generate.py`.
 
 ## Unterschiede
 

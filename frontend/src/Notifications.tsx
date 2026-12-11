@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 // Adapted from MediaLyze frontend/src/components/NotificationHost.tsx and
 // frontend/src/medialyze.css, AGPL-3.0; see docs/PROJECT_PLAN.md.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -14,7 +15,7 @@ function Deck({ entries, dismiss }: { entries: Notification[]; dismiss: (id: num
   const cards = [...entries].reverse();
   const visible = Math.min(cards.length, 5);
   return <div ref={deck} className="notification-deck" data-expanded={expanded} data-overflow={cards.length > 5}
-    role="group" aria-label={`${cards.length} Benachrichtigungen`} tabIndex={cards.length > 1 ? 0 : undefined}
+    role="group" aria-label={t("{0} Benachrichtigungen", cards.length)} tabIndex={cards.length > 1 ? 0 : undefined}
     onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(true); }}
     onPointerLeave={() => setHovered(false)} onPointerDown={(event) => { if (event.pointerType === "touch") event.currentTarget.focus(); }}
     onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
@@ -23,7 +24,7 @@ function Deck({ entries, dismiss }: { entries: Notification[]; dismiss: (id: num
       inert={!expanded && index > 0} style={{ "--notification-top": `${(visible - 1) * 5 - index * 5}px`, "--notification-fan-top": `${index * 46}px`, "--notification-delay": `${Math.min(index, 4) * 18}ms`, zIndex: cards.length - index } as CSSProperties}>
       {entry.type === "success" ? <CheckCircle2 className="notification-icon" aria-hidden="true" /> : <CircleAlert className="notification-icon" aria-hidden="true" />}
       <span className="notification-copy" title={entry.message}>{entry.message}</span>
-      <button type="button" className="notification-dismiss" aria-label="Benachrichtigung schließen" onClick={() => dismiss(entry.id)}><X size={15} aria-hidden="true" /></button>
+      <button type="button" className="notification-dismiss" aria-label={t("Benachrichtigung schließen")} onClick={() => dismiss(entry.id)}><X size={15} aria-hidden="true" /></button>
     </article>)}
   </div>;
 }
@@ -75,12 +76,12 @@ export function Notifications({ entries, dismiss }: { entries: Notification[]; d
     groups.set(key, group);
   }
   return <>
-    <div ref={host} className="notification-host" role="region" aria-label="Benachrichtigungen"
+    <div ref={host} className="notification-host" role="region" aria-label={t("Benachrichtigungen")}
       onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(true); }}
       onPointerLeave={() => setHovered(false)} onFocusCapture={() => setFocused(true)}
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
       {[...groups].reverse().map(([key, group]) => <Deck key={key} entries={group} dismiss={dismiss} />)}
     </div>
-    <div className="notification-announcements" role="status" aria-live="polite" aria-relevant="additions">{entries.map((entry) => <p key={entry.id}>{entry.type === "error" ? "Fehler: " : ""}{entry.message}</p>)}</div>
+    <div className="notification-announcements" role="status" aria-live="polite" aria-relevant="additions">{entries.map((entry) => <p key={entry.id}>{entry.type === "error" ? t("Fehler: ") : ""}{entry.message}</p>)}</div>
   </>;
 }

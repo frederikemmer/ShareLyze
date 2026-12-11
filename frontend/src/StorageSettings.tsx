@@ -1,6 +1,6 @@
+import { t } from "./i18n";
 import { SettingsSection } from "./SettingsSection";
-import { GeoIpSettings } from "./GeoIpSettings";
-import { UploadSettings } from "./UploadSettings";
+import { SettingsItem } from "./SettingsLayout";
 import { useEffect, useState } from "react";
 import type { RetentionSettings } from "../../backend/src/retention";
 
@@ -12,7 +12,7 @@ export function StorageSettings({notify}: {notify:(message:string,error?:boolean
   const [busy,setBusy] = useState(false);
   async function call(path:string, method="GET", body?:unknown) {
     const response = await fetch(path,{method,headers:{"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})});
-    if (!response.ok) throw new Error(response.status === 409 ? "Der Vorschau-Cache arbeitet noch. Bitte später erneut versuchen." : "Speichereinstellungen konnten nicht verarbeitet werden.");
+    if (!response.ok) throw new Error(response.status === 409 ? t("Der Vorschau-Cache arbeitet noch. Bitte später erneut versuchen.") : t("Speichereinstellungen konnten nicht verarbeitet werden."));
     return response.json();
   }
   useEffect(() => {
@@ -30,21 +30,20 @@ export function StorageSettings({notify}: {notify:(message:string,error?:boolean
     finally {setBusy(false);}
   }
   return <>
-    <UploadSettings notify={notify}/>
-    <GeoIpSettings/>
-    <SettingsSection title="Aufbewahrung" help="Die Fristen gelten für Statistiken, ungenutzte Uploads und Vorschauen. Die Frist für gelöschte Links steht im Papierkorb.">
+    <SettingsItem id="retention"><SettingsSection title={t("Aufbewahrung")} help={t("Die Fristen gelten für Statistiken, ungenutzte Uploads und Vorschauen. Die Frist für gelöschte Links steht im Papierkorb.")}>
     {settings && <form onSubmit={event => {
       event.preventDefault();setBusy(true);
-      void call("/api/settings/retention","PATCH",{...(!settings.analyticsLocked ? {analyticsDays:settings.analyticsDays} : {}),orphanUploadDays:settings.orphanUploadDays,previewDays:settings.previewDays}).then(value => {setSettings(value);notify("Aufbewahrung gespeichert.");}).catch(error => notify(error.message,true)).finally(() => setBusy(false));
+      void call("/api/settings/retention","PATCH",{...(!settings.analyticsLocked ? {analyticsDays:settings.analyticsDays} : {}),orphanUploadDays:settings.orphanUploadDays,previewDays:settings.previewDays}).then(value => {setSettings(value);notify(t("Aufbewahrung gespeichert."));}).catch(error => notify(error.message,true)).finally(() => setBusy(false));
     }}>
-      <label className="compact-field"><span>Statistiken (Tage, leer = dauerhaft)</span><input type="number" min={1} max={3650} disabled={settings.analyticsLocked} value={settings.analyticsDays ?? ""} onChange={e => setSettings({...settings,analyticsDays:e.target.value === "" ? null : Number(e.target.value)})}/></label>
-      {settings.analyticsLocked && <p>Durch ANALYTICS_RETENTION_DAYS im Deployment festgelegt.</p>}
-      {([["orphanUploadDays","Nicht zugeordnete Uploads (Tage)"],["previewDays","Vorschau-Cache (Tage)"]] as const).map(([key,label]) => <label className="compact-field" key={key}><span>{label}</span><input type="number" min={1} max={3650} required value={settings[key]} onChange={e => setSettings({...settings,[key]:Number(e.target.value)})}/></label>)}
-      <button disabled={busy}>Aufbewahrung speichern</button>
-    </form>}</SettingsSection>
-    <SettingsSection title="Vorschau-Cache" help="Vorschauen entstehen im Hintergrund und bei Zugriff. Der Cache ist auf 512 MiB begrenzt, wird stündlich bereinigt und kann neu aufgebaut werden.">
-      {cache && <div role="status" aria-live="polite"><p>{cache.running ? "Vorschauen werden vorbereitet" : "Bereit"} · {cache.completed} von {cache.total} erstellt · {cache.failed} fehlgeschlagen</p>{cache.running && <progress aria-label="Vorschau-Fortschritt" max={Math.max(cache.total,1)} value={cache.completed+cache.failed}/>}<p>{cache.files} Cachedateien · {(cache.bytes/1024**2).toFixed(1)} MiB</p>{cache.error && <p role="alert">{cache.error}</p>}</div>}
-      <div className="upload-actions"><button type="button" disabled={busy || cache?.running} onClick={() => void action("/api/previews/warm","POST")}>Vorschauen vorbereiten</button><button type="button" className="secondary" disabled={busy || cache?.running} onClick={() => void action("/api/previews","DELETE")}>Cache leeren</button></div>
-    </SettingsSection>
+      <label className="compact-field"><span>{t("Statistiken (Tage, leer = dauerhaft)")}</span><input type="number" min={1} max={3650} disabled={settings.analyticsLocked} value={settings.analyticsDays ?? ""} onChange={e => setSettings({...settings,analyticsDays:e.target.value === "" ? null : Number(e.target.value)})}/></label>
+      {settings.analyticsLocked && <p>{t("Durch ANALYTICS_RETENTION_DAYS im Deployment festgelegt.")}</p>}
+      {([["orphanUploadDays",t("Nicht zugeordnete Uploads (Tage)")],["previewDays",t("Vorschau-Cache (Tage)")]] as const).map(([key,label]) => <label className="compact-field" key={key}><span>{label}</span><input type="number" min={1} max={3650} required value={settings[key]} onChange={e => setSettings({...settings,[key]:Number(e.target.value)})}/></label>)}
+      <button disabled={busy}>{t("Aufbewahrung speichern")}</button>
+    </form>}</SettingsSection></SettingsItem>
+    <SettingsItem id="cache"><SettingsSection title={t("Vorschau-Cache")} help={t("Vorschauen entstehen im Hintergrund und bei Zugriff. Der Cache ist auf 512 MiB begrenzt, wird stündlich bereinigt und kann neu aufgebaut werden.")}>
+      {cache && <div role="status" aria-live="polite"><p>{cache.running ? t("Vorschauen werden vorbereitet") : t("Bereit")} · {t("{0} von {1} erstellt · {2} fehlgeschlagen", cache.completed, cache.total, cache.failed)}</p>{cache.running && <progress aria-label={t("Vorschau-Fortschritt")} max={Math.max(cache.total,1)} value={cache.completed+cache.failed}/>}<p>{t("{0} Cachedateien · {1} MiB", cache.files, (cache.bytes / 1024**2).toFixed(1))}</p>{cache.error && <p role="alert" title={cache.error}>{cache.error === "Mehr als 100.000 Einträge; weitere Vorschauen werden bei Zugriff erzeugt."
+        ? t(cache.error) : t("Vorschauen konnten nicht vollständig vorbereitet werden.")}</p>}</div>}
+      <div className="upload-actions"><button type="button" disabled={busy || cache?.running} onClick={() => void action("/api/previews/warm","POST")}>{t("Vorschauen vorbereiten")}</button><button type="button" className="secondary" disabled={busy || cache?.running} onClick={() => void action("/api/previews","DELETE")}>{t("Cache leeren")}</button></div>
+    </SettingsSection></SettingsItem>
   </>;
 }

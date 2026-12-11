@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShareLyze · Einstellungskonzepte</title>
+<style>
+:root{color-scheme:light dark;--paper:var(--card,#fff);--ink:var(--foreground,#20251f);--sub:var(--muted-foreground,#59635a);--line:var(--border,#dce1da);--wash:var(--secondary,#f3f5ef);--green:#215641;--selected:#e1eee6;font:15px/1.5 system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--paper:var(--card,#1d241f);--ink:var(--foreground,#f1f5ee);--sub:var(--muted-foreground,#b6c1b7);--line:var(--border,#465148);--wash:var(--secondary,#29332c);--green:#31694f;--selected:#294a39}}
+*{box-sizing:border-box}body{margin:0;color:var(--ink)}main{max-width:1060px;margin:0 auto}h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,5vw,43px);letter-spacing:-.055em;line-height:1.04}h2{font-size:23px;letter-spacing:-.035em}h3{font-size:16px}small,.muted{color:var(--sub)}button,input,select,textarea{font:inherit;color:inherit}button,input,select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:8px 11px}button{cursor:pointer}button:hover,a:hover{border-color:var(--sub)}:focus-visible{outline:2px solid #629a7e;outline-offset:3px}input[type=checkbox]{accent-color:var(--green)}input:not([type=checkbox]),textarea,select{width:100%;min-width:0}textarea{resize:vertical;min-height:75px}svg{width:20px;height:20px;flex:none;vertical-align:middle}a{color:inherit;text-decoration:none}.switcher,.actions{display:flex;flex-wrap:wrap;gap:8px}.switcher{margin:0 0 12px}.switcher a{padding:7px 12px;border:1px solid var(--line);border-radius:100px;font-size:13px}.switcher a[aria-current],.rail button[aria-current]{background:var(--selected);font-weight:650}.surface{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:clip}.appbar,.hero,.workspace{padding:clamp(15px,3vw,26px)}.appbar{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-block:12px}.brand{display:flex;align-items:center;gap:8px;font-weight:720}.brand svg{color:#629a7e}.hero{padding-block:24px}.hero p,.group-head p{margin-top:7px;color:var(--sub)}.workspace{display:grid;grid-template-columns:175px minmax(0,1fr);gap:24px;padding-top:0}.rail{display:grid;align-content:start;gap:5px}.rail button{display:flex;align-items:center;gap:9px;text-align:left}.rail button{background:transparent;border-color:transparent}.group-head{margin-bottom:14px}.setting{padding:15px 0;border-top:1px solid var(--line);min-width:0}.setting p,.setting form,.setting .actions,.setting ul{margin-top:8px}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-bottom:10px}.field{display:grid;gap:4px;align-content:start}.field span{font-size:13px;font-weight:600}.check{display:flex;align-items:center;gap:8px}.primary{background:var(--green);color:white;border-color:var(--green)}.feedback{min-height:1.5em;margin-top:8px;color:var(--sub);font-size:13px}.demo{white-space:nowrap}code{overflow-wrap:anywhere}
+.prototype-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.prototype-tools select{width:auto;padding:5px 8px;font-size:13px}
+.rail button{width:100%;min-height:42px}
+.rail button[aria-current]{color:var(--ink)}
+.content{min-width:0}
+.search{display:flex;align-items:center;gap:8px;min-width:0}
+.search svg{color:var(--sub)}
+.search input{min-width:0}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.hero .search{width:min(100%,290px)}
+.results{list-style:none;padding:0;margin:0}
+.results button{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px}
+.results li{margin-bottom:6px}
+.results small{display:block}
+.result-status{margin:0 0 12px;color:var(--sub)}
+[data-mode="rahmen"] .rail{background:var(--wash);padding:10px;border:1px solid var(--line);border-radius:11px}
+[data-mode="rahmen"] .rail .search{margin-bottom:6px}
+[data-mode="rahmen"] .content{border:1px solid var(--line);border-radius:11px;padding:14px}
+[data-mode="rahmen"] .workspace{grid-template-columns: minmax(185px,30%) minmax(0,1fr);gap:14px}
+[data-mode="kompakt"] .rail{gap:0;border-inline-end:1px solid var(--line);padding-inline-end:10px}
+[data-mode="kompakt"] .rail button{border-radius:0;border-inline-start:3px solid transparent}
+[data-mode="kompakt"] .rail button[aria-current]{background:transparent;border-inline-start-color:#629a7e}
+[data-mode="kompakt"] .content>.search{margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+[data-mode="kompakt"] .setting{padding-block:10px}
+.feedback:empty{margin:0;min-height:0}
+.surface{container-type:inline-size}
+.mobile-category,.mobile-nav,.mobile-back{display:none}
+.mobile-tools{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+.mobile-tools select{width:auto}
+@container (max-width:540px){
+  .workspace,[data-mode="rahmen"] .workspace{grid-template-columns:1fr;gap:12px}
+  .rail{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rail svg{width:16px}
+  .rail .search{grid-column:1/-1}
+  [data-mode="kompakt"] .rail{border-inline-end:0;border-bottom:1px solid var(--line);padding:0 0 8px}
+  [data-mode="klassisch"] .hero{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-block:20px 14px}
+  [data-mode="klassisch"] .hero .search{width:100%}
+  [data-mode="klassisch"] .rail{display:none}
+  [data-mode="klassisch"] .mobile-category{display:grid;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  [data-mode="klassisch"] .mobile-category span{font-size:13px;font-weight:600;color:var(--sub)}
+  [data-mode="klassisch"] .mobile-nav{display:grid;gap:6px}
+  .mobile-nav button{display:flex;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
+  .mobile-nav button[aria-current]{background:var(--selected);font-weight:650}
+  [data-mode="klassisch"][data-mobile="tabs"] .mobile-nav{display:flex;overflow-x:auto;padding:3px 3px 7px}
+  [data-mobile="tabs"] .mobile-nav button{flex:none;white-space:nowrap;border-radius:8px}
+  [data-mobile="grid"] .mobile-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-mobile="grid"] .mobile-nav button{align-items:flex-start;flex-direction:column;background:var(--wash);padding:9px}
+  [data-mobile="grid"] .mobile-nav button[aria-current]{background:var(--selected)}
+  [data-mobile="overview"] .mobile-nav button{justify-content:space-between}
+  [data-mobile="overview"] .mobile-nav button span:first-of-type{margin-inline-end:auto}
+  [data-mode="klassisch"][data-mobile="overview"][data-list="true"] .content:not([data-searching]){display:none}
+  [data-mode="klassisch"][data-mobile="overview"][data-list="true"] .mobile-back{display:none}
+  [data-mode="klassisch"][data-mobile="overview"][data-list="false"] .mobile-nav{display:none}
+  [data-mode="klassisch"][data-mobile="overview"][data-list="false"] .mobile-back{display:block;width:max-content}
+  [data-mode="klassisch"] .fields{grid-template-columns:1fr}
+  [data-mode="klassisch"] input:not([type=checkbox]),[data-mode="klassisch"] select,[data-mode="klassisch"] textarea{font-size:16px}
+  [data-mode="klassisch"] button,[data-mode="klassisch"] select,[data-mode="klassisch"] input:not([type=checkbox]){min-height:44px}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<g id="link"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g>
+<g id="shield"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.68-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></g>
+<g id="disk"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></g>
+<g id="globe"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></g>
+<g id="search"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></g>
+</defs></svg>
+<main>
+<div class="prototype-tools">
+<nav class="switcher" aria-label="Einstellungskonzepte">
+<a href="#klassisch">Klassisch</a><a href="#rahmen">Gerahmt</a><a href="#kompakt">Kompakt</a>
+</nav>
+<select id="language" aria-label="Sprache"><option value="de">Deutsch</option><option value="en">English</option></select>
+</div>
+<label class="mobile-tools"><span>Mobilkonzept</span>
+<select id="mobile-concept"><option value="select">Bereichsauswahl</option><option value="tabs" selected>Reiterleiste</option><option value="grid">Bereichsraster</option><option value="overview">Bereichsliste</option></select>
+</label>
+<div class="surface">
+<header class="appbar"><span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#link"/></svg> ShareLyze</span><small class="demo">Demo · Beispieldaten</small></header>
+<div id="view"></div>
+</div>
+</main>
+<script>
+const groups = [
+  { title:"Links", icon:"link", description:"Öffentliche Domain und Vorgaben für neue Kurznamen.", ids:["domain","slugs"] },
+  { title:"Zugriff & Datenschutz", icon:"shield", description:"Vertrauenswürdige Proxys und Standortdaten für Statistiken.", ids:["proxy","geo"] },
+  { title:"Dateien & Speicher", icon:"disk", description:"Speicherquellen, Upload-Regeln, Fristen und Vorschauen.", ids:["sources","uploads","retention","cache"] },
+  { title:"Darstellung", icon:"globe", description:"Region und Zeitformat für die Anzeige.", ids:["region"] }
+];
+const settings = {
+  domain:{title:"Öffentliche Linkadresse", hint:"Basisadresse für neu ausgegebene Freigabe- und Kurzlinks.", fields:[{key:"domain",label:"Domain",type:"url",value:"https://teilen.example.org"}]},
+  slugs:{title:"Kurznamen", hint:"Vorgaben für neu angelegte Links.", auto:true, fields:[
+    {key:"length",label:"Stellen",type:"number",min:4,max:64,value:8},
+    {key:"alphabet",label:"Zeichensatz",value:"Buchstaben und Zahlen",options:["Buchstaben und Zahlen","Buchstaben","Zahlen"]},
+    {key:"letterCase",label:"Schreibweise",value:"Kleinbuchstaben",options:["Kleinbuchstaben","Großbuchstaben","Gemischt"]},
+    {key:"ambiguous",label:"Verwechselbare Zeichen vermeiden",type:"checkbox",value:true},
+    {key:"caseSensitive",label:"Groß-/Kleinschreibung beim Aufruf unterscheiden",type:"checkbox",value:false}
+  ]},
+  proxy:{title:"Vertrauenswürdige Proxys",hint:"Eine erlaubte Proxy-Adresse pro Zeile.",auto:true,fields:[{key:"proxy",label:"Erlaubte Proxy-Adressen",type:"textarea",value:"192.0.2.10",optional:true}]},
+  geo:{title:"Standort und Netzanbieter",hint:"Die Standort- und Netzanbieterdatenbanken werden lokal verwendet.",content:'<p>Standortdaten und Netzanbieter-Datenbank installiert</p><div class="actions"><button type="button" data-geo-update>Standortdaten aktualisieren</button></div>'},
+  sources:{title:"Speicherquellen",hint:"Die eingebundenen Verzeichnisse werden über Docker Compose verwaltet.",content:'<ul><li>Projekte · <code>/sources/Projekte</code></li><li>Mediathek · <code>/sources/Mediathek</code></li></ul>'},
+  uploads:{title:"Upload-Filter",hint:"Ausgeschlossene Namen und Muster, je eine Regel pro Zeile.",auto:true,fields:[
+    {key:"filter",label:"Upload-Filter aktivieren",type:"checkbox",value:true},
+    {key:"rules",label:"Ausgeschlossene Namen",type:"textarea",value:".DS_Store\nThumbs.db",optional:true}
+  ]},
+  retention:{title:"Aufbewahrung",hint:"Fristen für Statistikdaten, gelöschte Freigaben, Uploads und Vorschauen.",fields:[
+    {key:"stats",label:"Statistiken (Tage, leer = dauerhaft)",type:"number",min:1,max:3650,value:90,optional:true},
+    {key:"deleted",label:"Gelöschte Freigaben (Tage)",type:"number",min:1,max:3650,value:30},
+    {key:"orphans",label:"Nicht zugeordnete Uploads (Tage)",type:"number",min:1,max:3650,value:7},
+    {key:"previews",label:"Vorschau-Cache (Tage)",type:"number",min:1,max:3650,value:14}
+  ]},
+  cache:{title:"Vorschau-Cache",hint:"Vorschauen lokal vorbereiten oder den Cache leeren.",content:'<div class="actions"><button type="button" class="primary" data-cache="warm">Vorschauen vorbereiten</button><button type="button" data-cache="clear">Cache leeren</button></div><p data-cache-size></p>'},
+  region:{title:"Region und Zeitformat",hint:"Legt fest, wie Datum und Uhrzeit angezeigt werden.",auto:true,fields:[
+    {key:"region",label:"Region",value:"Deutschland",options:["Automatisch","Deutschland","Österreich","Schweiz"]},
+    {key:"time",label:"Zeitformat",value:"24 Stunden",options:["Automatisch","24 Stunden","12 Stunden"]}
+  ]}
+};
+let cache=24, active=0;
+let language="de", query="", mobile="tabs", mobileList=true;
+const drafts={}, feedback={};
+for(const [id,setting] of Object.entries(settings)){
+  drafts[id]=Object.fromEntries((setting.fields || []).map(field=>[field.key,field.value]));
+}
+const view=document.querySelector("#view");
+const routes=["klassisch","rahmen","kompakt"];
+const links=[...document.querySelectorAll(".switcher a")];
+const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#'+name+'"/></svg>';
+const groupHead=group=>'<header class="group-head"><h2 tabindex="-1">'+group.title+'</h2><p>'+group.description+'</p></header>';
+
+
+// The offline prototype keeps its own copy so it opens without the app or a build.
+const english={
+  "ShareLyze · Einstellungskonzepte":"ShareLyze · Settings concepts",
+  "Einstellungskonzepte":"Settings concepts",
+  "Mobilkonzept":"Mobile concept", "Bereichsauswahl":"Category picker", "Reiterleiste":"Category tabs",
+  "Bereichsraster":"Category grid", "Bereichsliste":"Category list", "← Alle Bereiche":"← All categories", "Sprache":"Language",
+  "Klassisch":"Classic", "Gerahmt":"Framed", "Kompakt":"Compact",
+  "Einstellungen suchen":"Search settings", "Suchergebnisse":"Search results", "Keine Einstellung gefunden.":"No settings found.",
+  "{0} Einstellungen gefunden.":"Settings found: {0}.",
+  "Demo · Beispieldaten":"Demo · Sample data", "Einstellungen":"Settings", "Einstellungsbereiche":"Settings categories", "Bereich":"Category",
+  "Öffentliche Domain und Vorgaben für neue Kurznamen.":"Public domain and defaults for new short names.",
+  "Zugriff & Datenschutz":"Access & privacy", "Vertrauenswürdige Proxys und Standortdaten für Statistiken.":"Trusted proxies and location data for statistics.",
+  "Dateien & Speicher":"Files & storage", "Speicherquellen, Upload-Regeln, Fristen und Vorschauen.":"Storage sources, upload rules, retention and previews.",
+  "Darstellung":"Display", "Region und Zeitformat für die Anzeige.":"Region and time format for display.",
+  "Öffentliche Linkadresse":"Public link address", "Basisadresse für neu ausgegebene Freigabe- und Kurzlinks.":"Base address for newly issued share links and short links.",
+  "Kurznamen":"Short names", "Vorgaben für neu angelegte Links.":"Defaults for newly created links.",
+  "Stellen":"Length", "Zeichensatz":"Character set", "Buchstaben und Zahlen":"Letters and digits", "Buchstaben":"Letters", "Zahlen":"Digits",
+  "Schreibweise":"Letter case", "Kleinbuchstaben":"Lowercase", "Großbuchstaben":"Uppercase", "Gemischt":"Mixed",
+  "Verwechselbare Zeichen vermeiden":"Avoid ambiguous characters", "Groß-/Kleinschreibung beim Aufruf unterscheiden":"Use case-sensitive links",
+  "Vertrauenswürdige Proxys":"Trusted proxies", "Eine erlaubte Proxy-Adresse pro Zeile.":"One allowed proxy address per line.", "Erlaubte Proxy-Adressen":"Allowed proxy addresses",
+  "Standort und Netzanbieter":"Location and network provider", "Die Standort- und Netzanbieterdatenbanken werden lokal verwendet.":"The location and network provider databases are used locally.",
+  "Standortdaten und Netzanbieter-Datenbank installiert":"Location and network provider databases installed", "Standortdaten aktualisieren":"Update location data",
+  "Speicherquellen":"Storage sources", "Die eingebundenen Verzeichnisse werden über Docker Compose verwaltet.":"Mounted directories are managed in Docker Compose.",
+  "Upload-Filter":"Upload filter", "Ausgeschlossene Namen und Muster, je eine Regel pro Zeile.":"Excluded names and patterns, one rule per line.",
+  "Upload-Filter aktivieren":"Enable upload filter", "Ausgeschlossene Namen":"Excluded names",
+  "Aufbewahrung":"Retention", "Fristen für Statistikdaten, gelöschte Freigaben, Uploads und Vorschauen.":"Retention periods for statistics, deleted shares, uploads and previews.",
+  "Statistiken (Tage, leer = dauerhaft)":"Statistics (days, blank = indefinitely)", "Gelöschte Freigaben (Tage)":"Deleted shares (days)",
+  "Nicht zugeordnete Uploads (Tage)":"Unassigned uploads (days)", "Vorschau-Cache (Tage)":"Preview cache (days)",
+  "Vorschau-Cache":"Preview cache", "Vorschauen lokal vorbereiten oder den Cache leeren.":"Prepare previews locally or clear the cache.",
+  "Vorschauen vorbereiten":"Prepare previews", "Cache leeren":"Clear cache",
+  "Region und Zeitformat":"Region and time format", "Legt fest, wie Datum und Uhrzeit angezeigt werden.":"Controls how dates and times are displayed.",
+  "Automatisch":"Automatic", "Deutschland":"Germany", "Österreich":"Austria", "Schweiz":"Switzerland", "Zeitformat":"Time format",
+  "24 Stunden":"24-hour", "12 Stunden":"12-hour",
+  "Wird automatisch gespeichert":"Saves automatically", "Änderungen speichern":"Save changes", "Standardregeln wiederherstellen":"Restore default rules",
+  "{0} MiB belegt":"{0} MiB used", "Bitte eine vollständige HTTP- oder HTTPS-Adresse eingeben.":"Enter a full HTTP or HTTPS address.",
+  "In der Demo gespeichert.":"Saved in the demo.", "Bitte den Eingabewert prüfen.":"Check the value you entered.",
+  "Ungespeicherte Änderung":"Unsaved change", "Datenbanken in der Demo aktualisiert.":"Databases updated in the demo.",
+  "Vorschauen in der Demo vorbereitet.":"Previews prepared in the demo.", "Cache in der Demo geleert.":"Cache cleared in the demo."
+};
+const translate=(message,value)=>((language==="en"?english[message]:null)||message).replace("{0}",()=>value);
+const chrome=[...links,document.querySelector(".demo"),document.querySelector(".switcher"),document.querySelector("#language")];
+const mobileConcept=document.querySelector("#mobile-concept");
+const mobileLabels=[...mobileConcept.options].map(option=>option.textContent);
+mobileConcept.addEventListener("change",()=>{
+  mobile=mobileConcept.value;
+  mobileList=true;
+  render();
+});
+const chromeText=chrome.map(node=>node.getAttribute("aria-label") || node.textContent);
+function localize(root){
+  if(language==="de") return;
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    const text=walker.currentNode;
+    const label=text.nodeValue.trim();
+    if(english[label]) text.nodeValue=text.nodeValue.replace(label,english[label]);
+  }
+  for(const node of root.querySelectorAll("[aria-label]")) node.setAttribute("aria-label",translate(node.getAttribute("aria-label")));
+}
+document.querySelector("#language").addEventListener("change",event=>{
+  language=event.target.value;
+  document.documentElement.lang=language;
+  mobileConcept.previousElementSibling.textContent=translate("Mobilkonzept");
+  [...mobileConcept.options].forEach((option,index)=>{option.textContent=translate(mobileLabels[index]);});
+  document.title=translate("ShareLyze · Einstellungskonzepte");
+  chrome.forEach((node,index)=>{
+    const label=translate(chromeText[index]);
+    if(node.hasAttribute("aria-label")) node.setAttribute("aria-label",label);
+    else node.textContent=label;
+  });
+  render();
+});
+
+function fieldMarkup(field){
+  const {key,label,type,min,max,optional,options}=field;
+  if(type==="checkbox") return '<label class="check"><input name="'+key+'" type="checkbox">'+label+'</label>';
+  let input;
+  if(options) input='<select name="'+key+'">'+options.map(value=>'<option value="'+value+'">'+value+'</option>').join("")+'</select>';
+  else if(type==="textarea") input='<textarea name="'+key+'" spellcheck="false"></textarea>';
+  else input='<input name="'+key+'" type="'+type+'" '+(optional?"":"required")+(min!==undefined?' min="'+min+'" max="'+max+'"':"")+'>';
+  return '<label class="field"><span>'+label+'</span>'+input+'</label>';
+}
+function panel(id){
+  const {title,hint,fields,auto,content}=settings[id];
+  const actions=auto?'<small>Wird automatisch gespeichert</small>':'<button class="primary">Änderungen speichern</button>';
+  return '<section class="setting" data-setting="'+id+'">'+'<h3 id="setting-'+id+'" tabindex="-1">'+title+'</h3><p class="muted">'+hint+'</p>'+
+    (fields?'<form><div class="fields">'+fields.map(fieldMarkup).join("")+'</div><div class="actions">'+actions+
+      (id==="uploads"?'<button type="button" data-reset>Standardregeln wiederherstellen</button>':"")+'</div></form>':content)+
+    ((fields || id==="cache" || id==="geo")?'<div class="feedback" role="status"></div>':"")+'</section>';
+}
+function updateLabels(){
+  for(const node of view.querySelectorAll("[data-cache-size]")) node.textContent=translate("{0} MiB belegt",cache);
+}
+function hydrate(){
+  for(const section of view.querySelectorAll("[data-setting]")){
+    const id=section.dataset.setting;
+    for(const input of section.querySelectorAll("[name]")){
+      if(input.type==="checkbox") input.checked=drafts[id][input.name];
+      else input.value=drafts[id][input.name];
+    }
+    const status=section.querySelector(".feedback");
+    if(status) status.textContent=translate(feedback[id] || "");
+  }
+  updateLabels();
+}
+function render(){
+  const requested=location.hash.slice(1);
+  const mode=routes.includes(requested)?requested:routes[0];
+  links.forEach(link=>{
+    if(link.hash==="#"+mode) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  view.dataset.mode=mode;
+  view.dataset.mobile=mobile;
+  view.dataset.list=String(mobileList);
+  const search='<div class="search">'+icon("search")+
+    '<input type="search" aria-label="Einstellungen suchen" placeholder="'+translate("Einstellungen suchen")+'"></div>';
+  const navigation=groups.map((item,index)=>
+    '<button data-group="'+index+'"'+(active===index?' aria-current="true"':"")+'>'+icon(item.icon)+item.title+'</button>'
+  ).join("");
+  let mobileNavigation="";
+  if(mode==="klassisch"){
+    if(mobile==="select"){
+      mobileNavigation='<label class="mobile-category"><span>Bereich</span><select id="mobile-category">'+
+        groups.map((item,index)=>'<option value="'+index+'">'+item.title+'</option>').join("")+'</select></label>';
+    } else {
+      mobileNavigation='<nav class="mobile-nav" aria-label="Einstellungsbereiche">'+groups.map((item,index)=>
+        '<button data-group="'+index+'"'+(active===index && mobile!=="overview"?' aria-current="true"':"")+'>'+
+        icon(item.icon)+'<span>'+item.title+'</span>'+(mobile==="overview"?'<span aria-hidden="true">→</span>':"")+'</button>'
+      ).join("")+'</nav>';
+      if(mobile==="overview") mobileNavigation+='<button class="mobile-back" data-mobile-back>← Alle Bereiche</button>';
+    }
+  }
+  view.innerHTML='<header class="hero"><h1>Einstellungen</h1>'+(mode==="klassisch"?search:"")+'</header>'+
+    '<div class="workspace"><nav class="rail" aria-label="Einstellungsbereiche">'+(mode==="rahmen"?search:"")+navigation+'</nav>'+mobileNavigation+
+    '<div class="content">'+(mode==="kompakt"?search:"")+'<div class="panels"></div></div></div>';
+  localize(view);
+  const categorySelect=view.querySelector("#mobile-category");
+  if(categorySelect) categorySelect.value=String(active);
+  view.querySelector('input[type="search"]').value=query;
+  renderPanels();
+}
+function renderPanels(){
+  const target=view.querySelector(".panels");
+  const normalize=text=>text.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replace(/ß/g,"ss");
+  const terms=normalize(query).trim().split(/\s+/).filter(Boolean);
+  target.parentElement.toggleAttribute("data-searching",terms.length>0);
+  if(!terms.length){
+    const group=groups[active];
+    target.innerHTML=groupHead(group)+group.ids.map(id=>panel(id)).join("");
+    localize(target);
+    hydrate();
+    return;
+  }
+  const matches=groups.flatMap((group,index)=>group.ids.flatMap(id=>{
+    const {title,hint,fields=[]}=settings[id];
+    const labels=[group.title,title,hint,...fields.flatMap(field=>[field.label,...(field.options || [])])];
+    const haystack=normalize(labels.map(label=>translate(label)).join(" "));
+    return terms.every(term=>haystack.includes(term))?[{title,id,index,group:group.title}]:[];
+  }));
+  target.innerHTML='<h2>'+translate("Suchergebnisse")+'</h2><p class="result-status" role="status">'+
+    (matches.length?translate("{0} Einstellungen gefunden.",matches.length):translate("Keine Einstellung gefunden."))+
+    '</p><ul class="results">'+matches.map(item=>'<li><button data-result="'+item.id+'" data-category="'+item.index+'"><span><strong>'+
+    translate(item.title)+'</strong><small>'+translate(item.group)+'</small></span><span aria-hidden="true">→</span></button></li>').join("")+'</ul>';
+}
+function notify(id,message){
+  feedback[id]=message;
+  const status=view.querySelector('[data-setting="'+id+'"] .feedback');
+  if(status) status.textContent=translate(message);
+}
+function save(section){
+  const id=section.dataset.setting;
+  if(id==="domain" && !/^https?:\/\//i.test(drafts.domain.domain)){
+    notify(id,"Bitte eine vollständige HTTP- oder HTTPS-Adresse eingeben.");
+    return;
+  }
+  notify(id,"In der Demo gespeichert.");
+  updateLabels();
+}
+view.addEventListener("input",event=>{
+  const input=event.target;
+  if(input.type==="search"){
+    query=input.value;
+    renderPanels();
+    return;
+  }
+  const section=input.closest("[data-setting]");
+  if(!section || !input.name) return;
+  const id=section.dataset.setting;
+  drafts[id][input.name]=input.type==="checkbox"?input.checked:input.value;
+  if(settings[id].auto && input.form.checkValidity()) save(section);
+  else if(settings[id].auto) notify(id,"Bitte den Eingabewert prüfen.");
+  else notify(id,"Ungespeicherte Änderung");
+});
+view.addEventListener("change",event=>{
+  if(event.target.id!=="mobile-category") return;
+  active=Number(event.target.value);
+  query="";
+  render();
+  view.querySelector("#mobile-category").focus();
+});
+view.addEventListener("submit",event=>{
+  event.preventDefault();
+  save(event.target.closest("[data-setting]"));
+});
+view.addEventListener("click",event=>{
+  const button=event.target.closest("button");
+  if(!button) return;
+  if(button.hasAttribute("data-group")){
+    const fromMobile=Boolean(button.closest(".mobile-nav"));
+    active=Number(button.dataset.group);
+    query="";
+    mobileList=false;
+    render();
+    if(fromMobile && mobile==="overview") view.querySelector("h2").focus();
+    else view.querySelector((fromMobile?".mobile-nav":".rail")+' [data-group="'+active+'"]').focus();
+  }
+  if(button.hasAttribute("data-mobile-back")){
+    mobileList=true;
+    query="";
+    render();
+    view.querySelector('.mobile-nav [data-group="'+active+'"]').focus();
+  }
+  if(button.dataset.result){
+    mobileList=false;
+    active=Number(button.dataset.category);
+    query="";
+    render();
+    document.getElementById("setting-"+button.dataset.result).focus();
+  }
+  if(button.hasAttribute("data-reset")){
+    drafts.uploads.rules=settings.uploads.fields[1].value;
+    save(button.closest("[data-setting]"));
+    hydrate();
+  }
+  if(button.hasAttribute("data-geo-update")) notify("geo","Datenbanken in der Demo aktualisiert.");
+  if(button.dataset.cache){
+    cache=button.dataset.cache==="warm"?24:0;
+    notify("cache",cache?"Vorschauen in der Demo vorbereitet.":"Cache in der Demo geleert.");
+    updateLabels();
+  }
+});
+window.addEventListener("hashchange",render);
+render();
+</script>
+</body>
+</html>

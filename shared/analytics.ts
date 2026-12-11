@@ -1,3 +1,4 @@
+import type { Message } from "./i18n";
 import type { Campaign,ClientContext,TransferMetrics,Diagnostic,QualityMetrics } from "./telemetry";
 export type VisitorSnapshot = {
   version:1;
@@ -12,7 +13,7 @@ export type AnalyticsEvent = {
   id:number;created_at:string;type:string;slug:string;ip_address:string|null;user_agent:string|null;referrer_origin:string|null;
   file_path:string|null;link_id:string|null;share_id:string|null;details:VisitorSnapshot|null;
 };
-export const eventLabels:Record<string,string>={
+export const eventLabels:Partial<Record<string, Message>>={
   view:"Freigabeansichten",redirect:"Weiterleitungen",link_view:"Passwortseite Kurzlink",share_redirect:"Kurzlink zur Freigabe",
   landing:"Freigabeseite geladen",unlock_failed:"Fehlgeschlagene Passwortversuche",
   retry_attempt:"Erneute Anfrage nach Abbruch/Fehler",client_context:"Browserkontext",view_change:"Ansicht gewechselt",client_error:"Browserfehler",page_performance:"Ladezeit im Browser",resource_performance:"Ressourcen-Ladezeit",api_response:"API-Antwortzeit",resume_attempt:"Range-/Wiederaufnahmeversuch",download_aborted:"Download abgebrochen",download_error:"Downloadfehler",zip_aborted:"ZIP abgebrochen",zip_error:"ZIP-Fehler",preview_finished:"Vorschau ausgeliefert",preview_aborted:"Vorschau abgebrochen",preview_error:"Vorschaufehler",media_finished:"Medium ausgeliefert",media_aborted:"Medium abgebrochen",media_error:"Medienfehler",

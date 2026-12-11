@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { createAutosave } from "./autosave";
 import { SettingsSection } from "./SettingsSection";
@@ -12,24 +13,24 @@ export function SlugDefaults({notify, onSaved}: {onSaved: () => void; notify: (m
   const [autosave] = useState(() => createAutosave<SlugSettings>(
     async value => {
       const response = await fetch("/api/settings/slugs", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(value)});
-      if(!response.ok) throw new Error("Kurznamen-Einstellungen konnten nicht übernommen werden.");
+      if(!response.ok) throw new Error(t("Kurznamen-Einstellungen konnten nicht übernommen werden."));
     },
     value => {
       void fetch("/api/slugs/suggest", {method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})
         .then(async response => {if(response.ok) {const result = await response.json(); if(JSON.stringify(currentSettings.current) === JSON.stringify(value)) setExample(result.slug);}})
         .catch(() => {});
-      callbacks.current.notify("Kurznamen-Einstellungen übernommen.");
+      callbacks.current.notify(t("Kurznamen-Einstellungen übernommen."));
       callbacks.current.onSaved();
     },
-    error => callbacks.current.notify(error instanceof Error ? error.message : "Speichern fehlgeschlagen.",true),
+    error => callbacks.current.notify(error instanceof Error ? error.message : t("Speichern fehlgeschlagen."),true),
   ));
   useEffect(() => () => autosave.cancel(), [autosave]);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/settings/slugs", {signal:controller.signal}).then(async response => {if(!response.ok) throw new Error("Kurznamen-Einstellungen konnten nicht geladen werden."); const loaded = await response.json() as SlugSettings; currentSettings.current = loaded; setSettings(loaded);}).catch(error => {if(error.name !== "AbortError") notify(error.message, true);});
+    fetch("/api/settings/slugs", {signal:controller.signal}).then(async response => {if(!response.ok) throw new Error(t("Kurznamen-Einstellungen konnten nicht geladen werden.")); const loaded = await response.json() as SlugSettings; currentSettings.current = loaded; setSettings(loaded);}).catch(error => {if(error.name !== "AbortError") notify(error.message, true);});
     return () => controller.abort();
   }, []);
-  if (!settings) return <div className="settings-block"><h2>Kurznamen</h2><p>Einstellungen werden geladen …</p></div>;
+  if (!settings) return <div className="settings-block"><h2>{t("Kurznamen")}</h2><p>{t("Einstellungen werden geladen …")}</p></div>;
   function update(values: Partial<SlugSettings>) {
     if(!currentSettings.current) return;
     const next = {...currentSettings.current,...values};
@@ -39,16 +40,16 @@ export function SlugDefaults({notify, onSaved}: {onSaved: () => void; notify: (m
     if(Number.isInteger(next.length) && next.length >= 4 && next.length <= 64) autosave.schedule(next);
     else autosave.cancel();
   }
-  return <SettingsSection title="Kurznamen" help="Aufrufregeln gelten für neu angelegte Links. Bestehende Links behalten ihre Regeln. Namen, die sich nur in Groß-/Kleinschreibung unterscheiden, bleiben zur Vermeidung von Verwechslungen gesperrt.">
+  return <SettingsSection title={t("Kurznamen")} help={t("Aufrufregeln gelten für neu angelegte Links. Bestehende Links behalten ihre Regeln. Namen, die sich nur in Groß-/Kleinschreibung unterscheiden, bleiben zur Vermeidung von Verwechslungen gesperrt.")}>
     <form onSubmit={event => event.preventDefault()}>
       <div className="slug-default-fields">
-        <label className="compact-field"><span>Stellen</span><input type="number" required min={4} max={64} value={settings.length} onChange={event => update({length:Number(event.target.value)})}/></label>
-        <label className="compact-field"><span>Zeichensatz</span><select value={settings.alphabet} onChange={event => update({alphabet:event.target.value as SlugSettings["alphabet"]})}><option value="alphanumeric">Buchstaben und Zahlen</option><option value="letters">Nur Buchstaben</option></select></label>
-        <label className="compact-field"><span>Schreibweise</span><select value={settings.letterCase} onChange={event => update({letterCase:event.target.value as SlugSettings["letterCase"]})}><option value="lower">Kleinbuchstaben</option><option value="upper">Großbuchstaben</option><option value="mixed">Gemischt</option></select></label>
+        <label className="compact-field"><span>{t("Stellen")}</span><input type="number" required min={4} max={64} value={settings.length} onChange={event => update({length:Number(event.target.value)})}/></label>
+        <label className="compact-field"><span>{t("Zeichensatz")}</span><select value={settings.alphabet} onChange={event => update({alphabet:event.target.value as SlugSettings["alphabet"]})}><option value="alphanumeric">{t("Buchstaben und Zahlen")}</option><option value="letters">{t("Nur Buchstaben")}</option></select></label>
+        <label className="compact-field"><span>{t("Schreibweise")}</span><select value={settings.letterCase} onChange={event => update({letterCase:event.target.value as SlugSettings["letterCase"]})}><option value="lower">{t("Kleinbuchstaben")}</option><option value="upper">{t("Großbuchstaben")}</option><option value="mixed">{t("Gemischt")}</option></select></label>
       </div>
-      <label className="inline"><input type="checkbox" checked={settings.caseSensitive} onChange={event => update({caseSensitive:event.target.checked})}/>Groß-/Kleinschreibung beim Aufruf unterscheiden</label>
-      <label className="inline"><input type="checkbox" checked={settings.avoidAmbiguous} onChange={event => update({avoidAmbiguous:event.target.checked})}/>Verwechselbare Zeichen vermeiden (0, O, o, 1, I, i, l)</label>
-      {example && <p className="slug-example">Beispiel: <code>{example}</code></p>}
+      <label className="inline"><input type="checkbox" checked={settings.caseSensitive} onChange={event => update({caseSensitive:event.target.checked})}/>{t("Groß-/Kleinschreibung beim Aufruf unterscheiden")}</label>
+      <label className="inline"><input type="checkbox" checked={settings.avoidAmbiguous} onChange={event => update({avoidAmbiguous:event.target.checked})}/>{t("Verwechselbare Zeichen vermeiden (0, O, o, 1, I, i, l)")}</label>
+      {example && <p className="slug-example">{t("Beispiel:")} <code>{example}</code></p>}
     </form>
   </SettingsSection>;
 }

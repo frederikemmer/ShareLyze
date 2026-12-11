@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useState } from "react";
 import { Folder, Link2, RotateCcw } from "lucide-react";
 import type { DateTimeSettings } from "../../backend/src/date-time-settings";
@@ -51,53 +52,53 @@ export function TrashSettings({ request, dateTimeSettings, onChanged, notify }: 
     try {
       await request("/api/settings/retention", { method: "PATCH", body: JSON.stringify({ deletedShareDays: Number(days) }) });
       await load();
-      notify("Aufbewahrungsfrist gespeichert.");
+      notify(t("Aufbewahrungsfrist gespeichert."));
     } catch {
-      notify("Die Aufbewahrungsfrist konnte nicht gespeichert werden.", true);
+      notify(t("Die Aufbewahrungsfrist konnte nicht gespeichert werden."), true);
     } finally { setBusy(false); }
   }
 
   async function action(entry: Entry, restore: boolean) {
-    if (!restore && !window.confirm(`/${entry.slug} endgültig löschen?`)) return;
+    if (!restore && !window.confirm(t("/{0} endgültig löschen?", entry.slug))) return;
     setBusy(true);
     try {
       await request(`${path}/${encodeURIComponent(entry.id)}${restore ? "/restore" : ""}`, { method: restore ? "POST" : "DELETE" });
       await load();
       notify(restore
-        ? entry.legacy ? `/${entry.slug} wurde wiederhergestellt. Prüfe den Zugriffsschutz und aktiviere den Link in den Freigaben.` : `/${entry.slug} wurde wiederhergestellt.`
-        : `/${entry.slug} wurde endgültig gelöscht. Der Kurzname ist wieder frei.`);
+        ? entry.legacy ? t("/{0} wurde wiederhergestellt. Prüfe den Zugriffsschutz und aktiviere den Link in den Freigaben.", entry.slug) : t("/{0} wurde wiederhergestellt.", entry.slug)
+        : t("/{0} wurde endgültig gelöscht. Der Kurzname ist wieder frei.", entry.slug));
       await onChanged();
     } catch {
       await load();
-      notify(restore ? "Der Eintrag konnte nicht wiederhergestellt werden." : "Der Eintrag konnte nicht endgültig gelöscht werden.", true);
+      notify(restore ? t("Der Eintrag konnte nicht wiederhergestellt werden.") : t("Der Eintrag konnte nicht endgültig gelöscht werden."), true);
     } finally { setBusy(false); }
   }
 
   const date = (value: string) => formatTimestamp(value, dateTimeSettings, navigator.language);
-  return <SettingsSection title="Papierkorb" help="Kurzlinks und Freigaben lassen sich bis zum Ende der Frist wiederherstellen. Endgültiges Löschen gibt den Kurznamen zur Neuvergabe frei.">
-    {loadError && <p role="alert">Der Papierkorb konnte nicht geladen werden. <button type="button" className="secondary" onClick={() => void load()}>Erneut laden</button></p>}
+  return <SettingsSection title={t("Papierkorb")} help={t("Kurzlinks und Freigaben lassen sich bis zum Ende der Frist wiederherstellen. Endgültiges Löschen gibt den Kurznamen zur Neuvergabe frei.")}>
+    {loadError && <p role="alert">{t("Der Papierkorb konnte nicht geladen werden.")} <button type="button" className="secondary" onClick={() => void load()}>{t("Erneut laden")}</button></p>}
     {entries && <>
       <form className="trash-retention" onSubmit={event => { event.preventDefault(); void saveDays(); }}>
-        <label className="compact-field"><span>Aufbewahrung (Tage)</span><input type="number" min={1} max={3650} required disabled={busy} value={days} onChange={event => setDays(event.target.value)} /></label>
-        <button disabled={busy}>Speichern</button>
+        <label className="compact-field"><span>{t("Aufbewahrung (Tage)")}</span><input type="number" min={1} max={3650} required disabled={busy} value={days} onChange={event => setDays(event.target.value)} /></label>
+        <button disabled={busy}>{t("Speichern")}</button>
       </form>
-      {entries.length === 0 ? <p>Der Papierkorb ist leer.</p> : <ul className="managed-list trash-list">
+      {entries.length === 0 ? <p>{t("Der Papierkorb ist leer.")}</p> : <ul className="managed-list trash-list">
         {entries.map(entry => <li key={entry.id}>
           <div className="managed-row trash-row">
             <div className="share-identity">
-              <span className="share-kind" title={entry.kind === "share" ? "Freigabe" : "Kurzlink"}>{entry.kind === "share" ? <Folder size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}</span>
+              <span className="share-kind" title={entry.kind === "share" ? t("Freigabe") : t("Kurzlink")}>{entry.kind === "share" ? <Folder size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}</span>
               <div className="trash-identity">
                 <strong>/{entry.slug}</strong>
                 {entry.detail && <small title={entry.detail}>{entry.detail}</small>}
               </div>
             </div>
             <div className="trash-dates">
-              <small>Gelöscht am {date(entry.deletedAt)}</small>
-              <small>{entry.canRestore ? `Wiederherstellbar bis ${date(entry.expiresAt)}` : "Wiederherstellung nicht verfügbar"}</small>
+              <small>{t("Gelöscht am {0}", date(entry.deletedAt))}</small>
+              <small>{entry.canRestore ? t("Wiederherstellbar bis {0}", date(entry.expiresAt)) : t("Wiederherstellung nicht verfügbar")}</small>
             </div>
             <div className="managed-actions link-editor-actions">
-              {entry.canRestore && <button type="button" className="share-action" title="Wiederherstellen" aria-label={`/${entry.slug} wiederherstellen`} disabled={busy} onClick={() => void action(entry, true)}><RotateCcw size={16} aria-hidden="true" /></button>}
-              <button type="button" className="share-action delete-action" title="Endgültig löschen" aria-label={`/${entry.slug} endgültig löschen`} disabled={busy} onClick={() => void action(entry, false)}><DeleteIcon /></button>
+              {entry.canRestore && <button type="button" className="share-action" title={t("Wiederherstellen")} aria-label={t("/{0} wiederherstellen", entry.slug)} disabled={busy} onClick={() => void action(entry, true)}><RotateCcw size={16} aria-hidden="true" /></button>}
+              <button type="button" className="share-action delete-action" title={t("Endgültig löschen")} aria-label={t("/{0} endgültig löschen", entry.slug)} disabled={busy} onClick={() => void action(entry, false)}><DeleteIcon /></button>
             </div>
           </div>
         </li>)}

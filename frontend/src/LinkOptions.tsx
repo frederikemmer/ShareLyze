@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { RegionDateTimeInput } from "./RegionDateTimeInput";
 import { browserDateTime } from "./RegionTimeSettings";
@@ -55,21 +56,21 @@ export function LinkOptions({ expiresAt, password, onExpiry, onPassword, passwor
   return <div className="link-options" ref={root} onKeyDown={(event) => { if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); } }}>
     <div className="link-option-anchor">
       <div className={`option-control${expiresAt ? " has-expiry" : ""}${expiryHovered && expiresAt ? " hover-retained" : ""}`} onPointerEnter={event => { if (event.pointerType === "mouse" && expiresAt && !expiryHovered) { expiryHoverRect.current = event.currentTarget.getBoundingClientRect(); setExpiryHovered(true); } }}>
-      <button ref={expiryTrigger} type="button" className={`option-trigger${expiresAt ? " is-set" : ""}`} title="Gültigkeit einstellen" aria-label={expiresAt ? `Gültigkeit: ${formatRemaining(expiresAt, Date.now(), resolvedDateTime(dateTimeSettings, navigator.language).locale)}` : "Gültigkeit einstellen"} aria-haspopup="dialog" aria-expanded={open === "expiry"} aria-controls={`${id}-expiry`} onClick={() => setOpen(open === "expiry" ? null : "expiry")}><ProtectionIcon kind={expiresAt ? "calendar" : "calendar-cog"}/>{expiresAt && <span className="option-value">{formatRemaining(expiresAt, Date.now(), resolvedDateTime(dateTimeSettings, navigator.language).locale)}</span>}</button>
-      {expiresAt && <button type="button" className="option-remove" title="Gültigkeit entfernen" aria-label="Gültigkeit entfernen" onClick={() => clearOption("expiry")}><X size={14} aria-hidden="true"/></button>}
+      <button ref={expiryTrigger} type="button" className={`option-trigger${expiresAt ? " is-set" : ""}`} title={t("Gültigkeit einstellen")} aria-label={expiresAt ? t("Gültigkeit: {0}", formatRemaining(expiresAt, Date.now(), resolvedDateTime(dateTimeSettings, navigator.language).locale)) : t("Gültigkeit einstellen")} aria-haspopup="dialog" aria-expanded={open === "expiry"} aria-controls={`${id}-expiry`} onClick={() => setOpen(open === "expiry" ? null : "expiry")}><ProtectionIcon kind={expiresAt ? "calendar" : "calendar-cog"}/>{expiresAt && <span className="option-value">{formatRemaining(expiresAt, Date.now(), resolvedDateTime(dateTimeSettings, navigator.language).locale)}</span>}</button>
+      {expiresAt && <button type="button" className="option-remove" title={t("Gültigkeit entfernen")} aria-label={t("Gültigkeit entfernen")} onClick={() => clearOption("expiry")}><X size={14} aria-hidden="true"/></button>}
       </div>
-      {open === "expiry" && <div id={`${id}-expiry`} className="link-option-popover" style={position} role="dialog" aria-label="Gültigkeit einstellen">
-        <strong>Gültigkeit</strong>
+      {open === "expiry" && <div id={`${id}-expiry`} className="link-option-popover" style={position} role="dialog" aria-label={t("Gültigkeit einstellen")}>
+        <strong>{t("Gültigkeit")}</strong>
         <div className="expiry-presets">{[[1,"1h"],[24,"1d"],[168,"7d"],[720,"30d"]].map(([hours,label]) => <button key={label} type="button" className="plain" onClick={() => {onExpiry(new Date(Date.now() + Number(hours) * 3600000).toISOString()); close();}}>{label}</button>)}</div>
         <div ref={expiryInput}><RegionDateTimeInput key={`${dateTimeSettings.region}-${dateTimeSettings.timeFormat}`} value={expiresAt} settings={dateTimeSettings} onChange={onExpiry} onEnter={close}/></div>
       </div>}
     </div>
     <div className="link-option-anchor">
       <div className={`option-control${protectedLink ? " has-password" : ""}`}>
-      <button ref={passwordTrigger} type="button" className={`option-trigger${protectedLink ? " is-set" : ""}`} title={protectedLink ? "Passwortschutz ändern" : "Passwortschutz einstellen"} aria-label={protectedLink ? "Passwortschutz aktiv, ändern" : "Passwortschutz einstellen"} aria-haspopup="dialog" aria-expanded={open === "password"} aria-controls={`${id}-password`} onClick={() => setOpen(open === "password" ? null : "password")}><ProtectionIcon kind={protectedLink ? "lock" : "open"}/></button>
-      {protectedLink && <button type="button" className="option-remove" title="Passwortschutz entfernen" aria-label="Passwortschutz entfernen" onClick={() => clearOption("password")}><X size={14} aria-hidden="true"/></button>}
+      <button ref={passwordTrigger} type="button" className={`option-trigger${protectedLink ? " is-set" : ""}`} title={protectedLink ? t("Passwortschutz ändern") : t("Passwortschutz einstellen")} aria-label={protectedLink ? t("Passwortschutz aktiv, ändern") : t("Passwortschutz einstellen")} aria-haspopup="dialog" aria-expanded={open === "password"} aria-controls={`${id}-password`} onClick={() => setOpen(open === "password" ? null : "password")}><ProtectionIcon kind={protectedLink ? "lock" : "open"}/></button>
+      {protectedLink && <button type="button" className="option-remove" title={t("Passwortschutz entfernen")} aria-label={t("Passwortschutz entfernen")} onClick={() => clearOption("password")}><X size={14} aria-hidden="true"/></button>}
       </div>
-      {open === "password" && <div id={`${id}-password`} className="link-option-popover" style={position} role="dialog" aria-label="Passwortschutz einstellen"><strong>Passwortschutz</strong>{minPasswordLength > 0 && <small>Mindestens {minPasswordLength} Zeichen.</small>}<label className="compact-field"><span>Passwort</span><input ref={passwordInput} type="password" autoComplete="new-password" minLength={minPasswordLength || undefined} maxLength={1024} value={password} onChange={event => onPassword(event.target.value)} onKeyDown={event => {if(event.key === "Enter") {event.preventDefault();close();}}}/></label></div>}
+      {open === "password" && <div id={`${id}-password`} className="link-option-popover" style={position} role="dialog" aria-label={t("Passwortschutz einstellen")}><strong>{t("Passwortschutz")}</strong>{minPasswordLength > 0 && <small>{t("Mindestens {0} Zeichen.", minPasswordLength)}</small>}<label className="compact-field"><span>{t("Passwort")}</span><input ref={passwordInput} type="password" autoComplete="new-password" minLength={minPasswordLength || undefined} maxLength={1024} value={password} onChange={event => onPassword(event.target.value)} onKeyDown={event => {if(event.key === "Enter") {event.preventDefault();close();}}}/></label></div>}
     </div>
   </div>;
 }

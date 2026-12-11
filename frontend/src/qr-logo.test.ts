@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { readQrLogo, safeLogoSvg } from "./qr-code";
+import { t } from "./i18n";
 
 it("accepts a ShareLyze SVG with internal mask and rejects active or externally linked SVG content", () => {
   const svg=readFileSync("frontend/public/logo-light-transparent.svg","utf8");
@@ -19,5 +20,5 @@ it("accepts a ShareLyze SVG with internal mask and rejects active or externally 
 });
 it("rejects oversized and unsupported files before decoding",async()=>{
   await expect(readQrLogo(new File([new Uint8Array(2*1024*1024+1)],"large.jxl",{type:"image/jxl"}))).rejects.toThrow(/2 MiB/);
-  await expect(readQrLogo(new File(["hi"],"logo.pdf",{type:"application/pdf"}))).rejects.toThrow(/nicht unterstützt/);
+  await expect(readQrLogo(new File(["hi"],"logo.pdf",{type:"application/pdf"}))).rejects.toThrow(t("Dieses Logoformat wird nicht unterstützt."));
 });

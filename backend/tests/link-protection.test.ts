@@ -20,9 +20,15 @@ it("enforces expiry and password on both redirect paths without revealing the ta
  const response = await request(app).get(path).expect(200);
  expect(response.text).toContain("Passwort eingeben"); expect(response.text).not.toContain("https://example.org/secret"); expect(response.headers.location).toBeUndefined();
  }
+ const english = await request(app).get("/protected").set("Accept-Language","fr, en-US;q=0.9").expect(200).expect("Content-Language","en");
+ expect(english.text).toContain("Enter password");
+ const german = await request(app).get("/r/protected").set("Accept-Language","en").set("Cookie","sharelyze_language=de").expect(200).expect("Content-Language","de");
+ expect(german.text).toContain("Passwort eingeben");
  expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='redirect'").get()).toEqual({n:0});
  await request(app).post("/api/link-access/protected").set("Origin","https://evil.test").type("form").send({password:"x"}).expect(403);
- await request(app).post("/api/link-access/protected").set("Origin",origin).type("form").send({password:"wrong"}).expect(401);
+ const wrong = await request(app).post("/api/link-access/protected").set("Origin",origin)
+   .set("Cookie","sharelyze_language=en").type("form").send({password:"wrong"}).expect(401).expect("Content-Language","en");
+ expect(wrong.text).toContain("Incorrect password.");
  await request(app).post("/api/link-access/protected").set("Origin",origin).type("form").send({password:"x"}).expect(302).expect("Location","https://example.org/secret");
  const listing = await request(app).get("/api/links").set("Cookie",cookie).expect(200);
  expect(listing.body.links[0].has_password).toBe(1); expect(JSON.stringify(listing.body)).not.toContain("password_hash");

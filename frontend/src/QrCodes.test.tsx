@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { QrCodes, type QrLinkOption } from "./QrCodes";
+
+import { setLanguage, useLanguage } from "./i18n";
+
+beforeEach(() => setLanguage("de"));
 
 it("works with an empty list, keeps a direct URL unchanged, and creates a short link only on request",async()=>{
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
@@ -46,4 +50,31 @@ it("allows shortening a valid address even when it is too long for a direct QR c
     await enter('https://example.org/?q='+('a'.repeat(2500)));
     expect(container.textContent).toContain('zu lang für einen QR-Code');expect(button.disabled).toBe(false);
   } finally {await act(async()=>root.unmount());container.remove();vi.unstubAllGlobals();}
+});
+
+it("switches the language while preserving the QR workbench selection", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  function Fixture() {
+    useLanguage();
+    return <QrCodes links={[]} origin="https://share.example" onCreateLink={vi.fn()} />;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<Fixture />));
+    const custom = [...container.querySelectorAll("button")].find(button => button.textContent === "Eigener Link")!;
+    await act(async () => custom.click());
+    await act(async () => setLanguage("en"));
+    expect(document.documentElement.lang).toBe("en");
+    expect(container.querySelector("h1")?.textContent).toBe("QR codes");
+    expect([...container.querySelectorAll("button")].find(button => button.textContent === "Custom link")?.getAttribute("aria-pressed"))
+      .toBe("true");
+    expect(container.querySelector("input[type=url]")?.getAttribute("placeholder")).toBe("https://example.com");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    setLanguage("de");
+    vi.unstubAllGlobals();
+  }
 });

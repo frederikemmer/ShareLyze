@@ -9,7 +9,7 @@ Die Kachelansicht und das Umschalten zur Liste wurden an vorhandenen Bildern sic
 
 ## QR-Werkbank (6. November 2026)
 
-- Visuelles Ziel: `docs/design/qr-code-concepts/05-gefuehrte-werkbank.png`, 1487 × 1058 Bildpixel; vorgesehener Desktop-Zielraum 1440 × 1024 CSS-Pixel. Die abweichende Bildgröße ist keine gemessene Browserdichte.
+- Visuelles Ziel: `docs/prototyping/qr-code-concepts/05-gefuehrte-werkbank.png`, 1487 × 1058 Bildpixel; vorgesehener Desktop-Zielraum 1440 × 1024 CSS-Pixel. Die abweichende Bildgröße ist keine gemessene Browserdichte.
 - Bewusste Nutzerabweichungen: Bestehendes ShareLyze-Toggle statt Schrittanzeige; Standardfarbe reines Schwarz `#000000`.
 - Umsetzung: `frontend/src/QrCodes.tsx` im produktiven Headerbereich `#qrcodes`, responsive zweispaltig/einspaltig.
 - Browseraufnahme und volle/fokussierte Gegenüberstellung: nicht verfügbar. Der Versuch, den In-App-Browser zu öffnen, liefert „The browser access host is unavailable“. Keine alternative Browserprüfung als erfolgt ausgegeben. Kein Dichteabgleich möglich.

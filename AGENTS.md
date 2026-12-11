@@ -13,7 +13,14 @@ ShareLyze ist eine eigenständige, selbst gehostete Anwendung zum Freigeben best
 - Die CI orientiert sich am MediaLyze-Docker- und Release-Workflow, wird aber für ShareLyze und dessen TypeScript-Stack angepasst.
 - Vorhandene Nutzeränderungen schützen. Keine Implementierung oder Veröffentlichung allein aus diesem Dokument ableiten; den jeweiligen Arbeitsauftrag beachten.
 
+## Mehrsprachigkeit
+
+- Deutsch und Englisch gemeinsam pflegen. Neue oder geänderte sichtbare Texte, Fehlermeldungen, Tooltips und zugängliche Beschriftungen in beiden Sprachen in derselben Änderung ergänzen, auch auf öffentlichen Seiten und in serverseitig gerenderten Ansichten.
+- Im Frontend `t` aus `frontend/src/i18n.ts` verwenden. Der deutsche Quelltext ist der Schlüssel im gemeinsamen Katalog `shared/messages.en.json`, der die englische Fassung enthält. Serverseitig `translate` mit der Sprache der Anfrage verwenden. Für dynamische Texte vollständige Sätze mit nummerierten Platzhaltern verwenden. Dateinamen, nutzergenerierte Inhalte, Slugs und API-Werte bleiben Originaldaten.
+- Bei Änderungen beide Sprachvarianten prüfen. Der TypeScript-Build verlangt für verwendete Meldungsschlüssel einen Katalogeintrag. Der Katalogtest prüft die Platzhalter.
+
 ## Dokumentation pflegen
+Lege neue UI-Konzepte und Prototypen in thematischen Unterordnern unter `docs/prototyping/` ab.
 
 Halte [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) bei der Arbeit am Projekt aktuell, damit andere Agents auf demselben Stand weiterarbeiten können:
 
