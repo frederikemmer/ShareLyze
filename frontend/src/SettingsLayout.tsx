@@ -33,7 +33,6 @@ const categories = [
 
 type SettingId = typeof categories[number]["items"][number][0];
 const Jump = createContext<{ id: SettingId } | null>(null);
-const ItemJump = createContext<object | null>(null);
 
 export function SettingsItem({ id, children }: { id: SettingId; children: ReactNode }) {
   const jump = useContext(Jump);
@@ -42,16 +41,7 @@ export function SettingsItem({ id, children }: { id: SettingId; children: ReactN
   useEffect(() => {
     if (target) item.current?.focus();
   }, [target]);
-  return <ItemJump.Provider value={target}>
-    <div ref={item} tabIndex={-1}>{children}</div>
-  </ItemJump.Provider>;
-}
-
-export function useSettingsDisclosure() {
-  const target = useContext(ItemJump);
-  const [disclosure, setDisclosure] = useState<{ target: object | null; open: boolean }>({ target: null, open: false });
-  if (target && target !== disclosure.target) setDisclosure({ target, open: true });
-  return [disclosure.open, () => setDisclosure({ target, open: !disclosure.open })] as const;
+  return <div ref={item} tabIndex={-1} className="settings-item">{children}</div>;
 }
 
 const normalize = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
@@ -98,7 +88,6 @@ export function SettingsLayout({ links, privacy, storage, display }: {
       <div className="settings-panels">
         <Jump.Provider value={jump}>
           {categories.map(({ title }, index) => <div key={title} id={`settings-category-${index}`} hidden={searching || index !== active}>
-            <h2 className="settings-category-heading">{t(title)}</h2>
             {sections[index]}
           </div>)}
         </Jump.Provider>

@@ -6,7 +6,7 @@ import { setLanguage, t, useLanguage } from "./i18n";
 import { SettingsItem, SettingsLayout } from "./SettingsLayout";
 import { SettingsSection } from "./SettingsSection";
 
-it("opens and focuses settings found in either language without replacing form drafts", async () => {
+it("shows and focuses settings found in either language without replacing form drafts", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -22,7 +22,7 @@ it("opens and focuses settings found in either language without replacing form d
     useLanguage();
     return <SettingsLayout
       links={<SettingsItem id="origin"><SettingsSection title={t("Öffentliche Linkadresse")}><input id="draft" defaultValue="https://example.org"/></SettingsSection></SettingsItem>}
-      privacy={<SettingsItem id="proxy"><SettingsSection title={t("Vertrauenswürdige Proxys")} children={null}/></SettingsItem>}
+      privacy={<SettingsItem id="proxy"><SettingsSection title={t("Vertrauenswürdige Proxys")}><input id="proxy-draft"/></SettingsSection></SettingsItem>}
       storage={null}
       display={null}
     />;
@@ -33,11 +33,14 @@ it("opens and focuses settings found in either language without replacing form d
       setLanguage("de");
       root.render(<Example/>);
     });
+    expect(find("#settings-category-0 h2").textContent).toBe("Öffentliche Linkadresse");
+    expect(find("#draft").closest("[hidden]")).toBeNull();
+    expect(container.querySelector(".settings-panels button[aria-expanded]")).toBeNull();
     await enterSearch("vertrauenswurdige proxy");
     expect(find(".settings-results button").textContent).toContain("Vertrauenswürdige Proxys");
     await click(".settings-results button");
     expect(find("#settings-category-1").hidden).toBe(false);
-    expect(find("#settings-category-1 .proxy-settings-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(find("#proxy-draft").closest("[hidden]")).toBeNull();
     expect(document.activeElement).toBe(find("#settings-category-1 [tabindex]"));
 
     await act(async () => setLanguage("en"));
@@ -47,7 +50,7 @@ it("opens and focuses settings found in either language without replacing form d
     const draft = find<HTMLInputElement>("#draft");
     draft.value = "https://draft.example.org";
     await click('.settings-categories [aria-controls="settings-category-1"]');
-    expect(find("#settings-category-1 .proxy-settings-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(find("#proxy-draft").closest("[hidden]")).toBeNull();
     await click('.settings-categories [aria-controls="settings-category-0"]');
     expect(find("#draft")).toBe(draft);
     expect(draft.value).toBe("https://draft.example.org");

@@ -2018,17 +2018,12 @@ button.public-image:focus-visible { outline:2px solid var(--focus-outline); outl
 }
 
 .statistics-card-heading .statistics-series { margin:0; }
-.proxy-settings-heading { position:relative; display:flex; align-items:center; gap:6px; }
-.proxy-settings-toggle { display:flex; align-items:center; gap:6px; padding:0; color:inherit; background:transparent; border:0; box-shadow:none; cursor:pointer; text-align:left; }
-.proxy-settings-toggle h2 { margin:0; }
-.proxy-settings-toggle[aria-expanded="true"] > svg { transform:rotate(90deg); }
-.proxy-settings-content { padding-top:14px; }
+.settings-section-heading { position:relative; display:flex; align-items:center; gap:6px; }
+.settings-section-heading h2 { margin:0; }
 .proxy-address-heading { position:relative; display:flex; align-items:center; gap:6px; font-weight:600; }
+.proxy-settings-content { padding-top:14px; }
 .proxy-settings-content textarea { width:100%; }
-@media (prefers-reduced-motion: no-preference) { .proxy-settings-toggle > svg { transition:transform .15s ease; } }
-.upload-settings-heading { position:relative; display:flex; align-items:center; gap:6px; }
-.upload-settings-heading h2 { margin:0; }
-.upload-settings-heading .upload-reset { margin-left:auto; }
+.upload-settings-heading .upload-reset { margin-inline-start:auto; }
 .upload-filter-editor { margin-top:14px; }
 .upload-filter-editor textarea { width:100%; }
 
@@ -2052,7 +2047,7 @@ button.public-image:focus-visible { outline:2px solid var(--focus-outline); outl
   }
 }
 
-.settings-section-content:not([hidden]) { padding-top:14px; }
+.settings-section-content { padding-top:14px; }
 
 .qr-export-options { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .qr-export-options .share-mode-toggle { margin:0; flex:none; }
@@ -2168,7 +2163,7 @@ label.share-upload-option {
 .settings-search input { padding-inline-start: 34px; }
 .settings-workspace {
   display: grid;
-  grid-template-columns: minmax(155px, 185px) minmax(0, 1fr);
+  grid-template-columns: minmax(155px, 220px) minmax(0, 1fr);
   gap: 20px;
 }
 .settings-categories.share-mode-toggle {
@@ -2178,14 +2173,17 @@ label.share-upload-option {
   flex-wrap: nowrap;
   margin: 0;
 }
-.settings-categories button {
+.settings-categories.share-mode-toggle button {
   display: flex;
+  font-size: .95rem;
   align-items: center;
   gap: 8px;
   text-align: start;
 }
 .settings-categories button svg { flex: none; }
 .settings-panels { min-width: 0; }
+.settings-panels .settings-item:last-child .settings-block { border-bottom: 0; }
+.settings-panels .settings-item + .settings-item .settings-block { padding-top: 18px; }
 .settings-panels .settings-category-heading { font-size: 1.15rem; }
 .settings-results button {
   display: flex;
