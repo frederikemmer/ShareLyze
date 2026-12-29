@@ -42,6 +42,34 @@ vi.mock("../src/storage", () => ({
 }));
 
 describe("share HTTP flow", () => {
+  it("creates and edits protected text-only shares without changing text", async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const origin = "http://localhost:5173";
+      const setupToken = "0123456789abcdef0123456789abcdef";
+      const client = request(createApp({ db, publicOrigin: origin, setupToken, secureCookies: false }));
+      const setup = await client.post("/api/auth/setup").set("Origin", origin)
+        .send({ username: "admin", password: "correct horse battery staple", setupToken }).expect(201);
+      const admin = setup.headers["set-cookie"][0] as string;
+      const password = "password example long";
+      const textBlocks = [{ title: "Command", text: "  <script>test</script>\n" }];
+      const created = await client.post("/api/shares").set("Origin", origin).set("Cookie", admin)
+        .send({ slug: "notes", textBlocks, password }).expect(201);
+      const locked = await client.get("/api/public/notes").expect(200);
+      expect(locked.body.textBlocks).toBeUndefined();
+      const unlock = await client.post("/api/public/notes/unlock").set("Origin", origin).send({ password }).expect(200);
+      const grant = unlock.headers["set-cookie"][0] as string;
+      const page = await client.get("/api/public/notes").set("Cookie", grant).expect(200);
+      expect(page.body).toMatchObject({ items: [], textBlocks });
+      await client.patch(`/api/shares/${created.body.id}`).set("Origin", origin).set("Cookie", admin)
+        .send({ textBlocks: [{ text: "new text" }] }).expect(200);
+      expect((await client.get("/api/public/notes").set("Cookie", grant).expect(200)).body.textBlocks)
+        .toEqual([{ text: "new text" }]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("serves configured file aliases through the existing download checks", async () => {
     const root = mkdtempSync(join(tmpdir(), "sharelyze-aliases-"));
     const db = openDatabase(":memory:");

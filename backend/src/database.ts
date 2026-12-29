@@ -6,7 +6,7 @@ export function openDatabase(filename: string): Database.Database {
   db.pragma("foreign_keys = ON");
   db.pragma("journal_mode = WAL");
   const version = db.pragma("user_version", { simple: true }) as number;
-  if (version > 19) {
+  if (version > 20) {
     db.close();
     throw new Error("Database version is newer than this application");
   }
@@ -76,6 +76,10 @@ export function openDatabase(filename: string): Database.Database {
     db.exec(`ALTER TABLE links ADD COLUMN legacy_trash_since TEXT;
       UPDATE links SET legacy_trash_since=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE deleted_at IS NOT NULL;
       PRAGMA user_version = 19;`);
+  })();
+  if (version < 20) db.transaction(() => {
+    db.exec(`ALTER TABLE shares ADD COLUMN text_blocks TEXT NOT NULL DEFAULT '[]';
+      PRAGMA user_version = 20;`);
   })();
   return db;
 }

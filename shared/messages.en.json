@@ -1,4 +1,11 @@
 {
+  "Kopieren": "Copy",
+  "Titel (optional)": "Title (optional)",
+  "Text oder Befehl": "Text or command",
+  "Textblock entfernen": "Remove text block",
+  "Textblock hinzufügen": "Add text block",
+  "Textblock": "Text block",
+  "Text kopiert.": "Text copied.",
   " Angezeigt wird der letzte erfolgreich geladene Stand.": " Showing the last successfully loaded data.",
   " Bereits hochgeladene Dateien bleiben im Upload-Speicher erhalten.": " Files already uploaded remain in upload storage.",
   " {0} Datei(en) gemäß Upload-Filter übersprungen.": " Files skipped by the upload filter: {0}.",

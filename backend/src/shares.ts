@@ -1,3 +1,4 @@
+import { shareTextLimits, type ShareTextBlock } from "../../shared/share-text";
 import type { DirectDownloadTarget } from "./direct-download-paths";
 import { encryptLinkPassword, decryptLinkPassword } from "./password-vault";
 import { getDateTimeSettings } from "./date-time-settings";
@@ -45,7 +46,16 @@ type Item = {
   root: string;
   source_active: number;
 };
+function validTextBlocks(value: unknown): value is ShareTextBlock[] {
+  return Array.isArray(value) && value.length <= shareTextLimits.blocks && value.every(block =>
+    block && typeof block.text === "string" && block.text.trim() &&
+    block.text.length <= shareTextLimits.text &&
+    (block.title === undefined || (typeof block.title === "string" && block.title.length <= shareTextLimits.title))
+  );
+}
+
 type Share = {
+  text_blocks: string;
   id: string;
   title: string;
   password_hash: string | null;
@@ -211,7 +221,7 @@ export function sharesRouter(
     res.json({
       shares: db
         .prepare(
-          "SELECT s.id,s.title,s.description,s.active,s.allow_upload,s.show_uploads,s.upload_received,s.expires_at,s.password_hash IS NOT NULL AS has_password,s.password_encrypted IS NOT NULL AS has_copyable_password,s.created_at,l.slug,CASE (SELECT count(*) FROM share_items i WHERE i.share_id=s.id) WHEN 0 THEN 'inbox' WHEN 1 THEN (SELECT i.kind FROM share_items i WHERE i.share_id=s.id LIMIT 1) ELSE 'multiple' END AS content_kind FROM shares s JOIN links l ON l.share_id=s.id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC",
+          "SELECT s.id,s.title,s.description,s.text_blocks,s.active,s.allow_upload,s.show_uploads,s.upload_received,s.expires_at,s.password_hash IS NOT NULL AS has_password,s.password_encrypted IS NOT NULL AS has_copyable_password,s.created_at,l.slug,CASE (SELECT count(*) FROM share_items i WHERE i.share_id=s.id) WHEN 0 THEN CASE WHEN s.allow_upload=0 AND s.text_blocks!='[]' THEN 'text' ELSE 'inbox' END WHEN 1 THEN (SELECT i.kind FROM share_items i WHERE i.share_id=s.id LIMIT 1) ELSE 'multiple' END AS content_kind FROM shares s JOIN links l ON l.share_id=s.id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC",
         )
         .all(),
     });
@@ -265,12 +275,14 @@ export function sharesRouter(
   });
   router.post("/api/shares", admin, async (req, res) => {
     const { title, slug, password, expiresAt, description, allowUpload, showUploads } = req.body ?? {};
-    const selected = req.body?.items === undefined && allowUpload === true ? [] : req.body?.items;
+    const textBlocks = req.body?.textBlocks ?? [];
+    const selected = req.body?.items ?? [];
     if (
       (title !== undefined && (typeof title !== "string" || !title.trim() || title.length > 150)) ||
       (description !== undefined && (typeof description !== "string" || description.length > 2000)) ||
       !Array.isArray(selected) ||
-      (!selected.length && allowUpload !== true) ||
+      (!validTextBlocks(textBlocks)) ||
+      (!selected.length && !textBlocks.length && allowUpload !== true) ||
       (allowUpload !== undefined && typeof allowUpload !== "boolean") ||
       (showUploads !== undefined && typeof showUploads !== "boolean") ||
       selected.length > 500 ||
@@ -327,7 +339,7 @@ export function sharesRouter(
     try {
       db.transaction(() => {
         db.prepare(
-          "INSERT INTO shares(id,title,password_hash,expires_at,created_at,description,password_encrypted,allow_upload,show_uploads) VALUES (?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO shares(id,title,password_hash,expires_at,created_at,description,password_encrypted,allow_upload,show_uploads,text_blocks) VALUES (?,?,?,?,?,?,?,?,?,?)",
         ).run(
           id,
           title?.trim() || short,
@@ -338,6 +350,7 @@ export function sharesRouter(
           password && passwordKey ? encryptLinkPassword(password,passwordKey,id) : null,
           allowUpload ? 1 : 0,
           showUploads ? 1 : 0,
+          JSON.stringify(textBlocks),
         );
         const insert = db.prepare(
           "INSERT INTO share_items(id,share_id,source_id,relative_path,kind) VALUES (?,?,?,?,?)",
@@ -389,10 +402,12 @@ export function sharesRouter(
     }
     const { active, title, expiresAt, password, slug, description, allowUpload, showUploads } = req.body ?? {};
     const selected = req.body?.items;
+    const textBlocks = req.body?.textBlocks;
     if (
       (allowUpload !== undefined && typeof allowUpload !== "boolean") ||
       (showUploads !== undefined && typeof showUploads !== "boolean") ||
       (description !== undefined && (typeof description !== "string" || description.length > 2000)) ||
+      (textBlocks !== undefined && !validTextBlocks(textBlocks)) ||
       (active !== undefined && typeof active !== "boolean") ||
       (title !== undefined &&
         (typeof title !== "string" || !title.trim() || title.length > 150)) ||
@@ -469,7 +484,7 @@ export function sharesRouter(
     try {
       db.transaction(() => {
         db.prepare(
-          "UPDATE shares SET title=?,active=?,expires_at=?,password_hash=?,description=COALESCE(?,description),allow_upload=COALESCE(?,allow_upload),show_uploads=COALESCE(?,show_uploads) WHERE id=?",
+          "UPDATE shares SET title=?,active=?,expires_at=?,password_hash=?,description=COALESCE(?,description),allow_upload=COALESCE(?,allow_upload),show_uploads=COALESCE(?,show_uploads),text_blocks=COALESCE(?,text_blocks) WHERE id=?",
         ).run(
           title === undefined ? old.title : title.trim(),
           active === undefined ? old.active : active ? 1 : 0,
@@ -482,6 +497,7 @@ export function sharesRouter(
           description === undefined ? null : description.trim(),
           allowUpload === undefined ? null : Number(allowUpload),
           showUploads === undefined ? null : Number(showUploads),
+          textBlocks === undefined ? null : JSON.stringify(textBlocks),
           req.params.id,
         );
         if (normalized !== undefined)
@@ -706,6 +722,7 @@ export function sharesRouter(
       locked: false,
       telemetry:visit.token,
       title: String(req.params.slug),
+      textBlocks: JSON.parse(share.text_blocks),
       ...(share.expires_at ? { expiresAt: share.expires_at, guestTimeFormat: getDateTimeSettings(db).guestTimeFormat } : {}),
       upload: uploadsAvailable && share.allow_upload ? { filter: getUploadSettings(db), showUploads: !!share.show_uploads } : null,
       items: items(share.id).map((i) => ({

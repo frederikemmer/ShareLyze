@@ -68,7 +68,7 @@ it("gives legacy entries a new retention window and restores them without enabli
   const file = join(root, "store.sqlite");
   const old = openDatabase(file);
   old.exec(`ALTER TABLE links DROP COLUMN legacy_trash_since;
-    PRAGMA user_version=18;
+    ALTER TABLE shares DROP COLUMN text_blocks; PRAGMA user_version=18;
     INSERT INTO shares(id,title,created_at,active,deleted_at,purged_at)
       VALUES ('old-share','old','2020-01-01',0,'2020-01-02','2020-01-04');
     INSERT INTO links(id,slug,share_id,target_url,created_at,active,deleted_at) VALUES

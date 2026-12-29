@@ -1,3 +1,5 @@
+import { ShareTextBlocks, ShareTextEditor } from "./ShareTextBlocks";
+import type { ShareTextBlock } from "../../shared/share-text";
 import { UploadSelection, UploadTransfers, uploadSource, type UploadTransfer } from "./UploadSelection";
 import { TrashSettings } from "./TrashSettings";
 import { DeleteIcon } from "./DeleteIcon";
@@ -187,8 +189,9 @@ type Share = {
   id: string;
   title: string;
   slug: string;
-  content_kind: "file" | "directory" | "multiple" | "inbox";
+  content_kind: "file" | "directory" | "multiple" | "inbox" | "text";
   description: string | null;
+  text_blocks: string;
   allow_upload: number;
   show_uploads: number;
   upload_received: number;
@@ -258,6 +261,7 @@ function ShareEditor({
   onChooseContent: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<boolean>;
 }) {
+  const [textBlocks, setTextBlocks] = useState<ShareTextBlock[]>(() => JSON.parse(share.text_blocks));
   const [description, setDescription] = useState(share.description ?? ""),
     [slug, setSlug] = useState(share.slug),
     [expiry, setExpiry] = useState(share.active ? (share.expires_at ?? "") : "1970-01-01T00:00:00.000Z"),
@@ -274,6 +278,7 @@ function ShareEditor({
           if(secret && secret.length < 12) { onError(t("Das Freigabepasswort muss mindestens 12 Zeichen haben.")); return; }
           const payload: Record<string, unknown> = {
             description,
+            textBlocks,
             slug,
             allowUpload,
             showUploads,
@@ -290,6 +295,7 @@ function ShareEditor({
         }}
       >
         <label className="compact-field"><span>{t("Beschreibung (optional)")}</span><input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
+        <ShareTextEditor blocks={textBlocks} onChange={setTextBlocks} />
         <label className="compact-field">
           <span>{t("Kurzname")}</span>
           <input
@@ -355,6 +361,7 @@ function App() {
     [shares, setShares] = useState<Share[]>([]),
     [links, setLinks] = useState<Link[]>([]),
     [description, setDescription] = useState(""),
+    [textBlocks, setTextBlocks] = useState<ShareTextBlock[]>([]),
     [slug, setSlug] = useState(""),
     [sharePassword, setSharePassword] = useState(""),
     [expires, setExpires] = useState(""),
@@ -411,6 +418,7 @@ function App() {
   const [publicView, setPublicView] = useState<"grid" | "list" | "compact">("grid");
   const [page, setPage] = useState<{
       locked: boolean;
+      textBlocks?: ShareTextBlock[];
       telemetry?:string;
       title?: string;
       expiresAt?: string;
@@ -939,7 +947,12 @@ function App() {
               </div>
               {page.expiresAt && <p>{t("Ablauf: {0}", formatTimestamp(page.expiresAt, { region: "auto", timeFormat: page.guestTimeFormat ?? "auto" }, navigator.language))}</p>}
               {page.upload && <PublicUpload slug={publicSlug} filter={page.upload.filter} showUploads={page.upload.showUploads} />}
-              {!page.items?.length && !page.upload && <p>{t("Diese Freigabe enthält keine Dateien.")}</p>}
+              {!!page.textBlocks?.length && <ShareTextBlocks blocks={page.textBlocks} onCopy={(text) => void run(async () => {
+                if (!navigator.clipboard) throw new Error(t("Die Zwischenablage ist hier nicht verfügbar."));
+                await navigator.clipboard.writeText(text);
+                setNotice(t("Text kopiert."));
+              })} />}
+              {!page.items?.length && !page.upload && !page.textBlocks?.length && <p>{t("Diese Freigabe enthält keine Dateien.")}</p>}
               {folder && <nav className="breadcrumbs public-breadcrumbs" aria-label={t("Ordnerpfad")}>
                 {page.items && page.items.length > 1 && <button type="button" onClick={() => setFolder(null)}>{t("Freigabe")}</button>}
                 <button type="button" onClick={() => void run(() => browse(folder.id))}>{page.items?.find(item => item.id === folder.id)?.name ?? t("Ordner")}</button>
@@ -1026,7 +1039,7 @@ function App() {
                 {visibleShares.map((s) => (
                   <li key={s.id}>
                     <div className="managed-row share-table-row">
-                      <div className="share-identity"><span className="share-kind" role="img" aria-label={s.content_kind === "inbox" ? t("Upload-Link") : s.content_kind === "file" ? t("Einzeldatei") : s.content_kind === "directory" ? t("Ordner") : t("Mehrere Elemente")} title={s.content_kind === "inbox" ? t("Upload-Link") : s.content_kind === "file" ? t("Einzeldatei") : s.content_kind === "directory" ? t("Ordner") : t("Mehrere Elemente")}>{s.content_kind === "inbox" ? <Inbox size={16}/> : s.content_kind === "file" ? <File size={16}/> : s.content_kind === "directory" ? <Folder size={16}/> : <Files size={16}/>}</span><button type="button" className="share-slug" title={t("Link kopieren")} aria-label={t("Link /{0} kopieren", s.slug)} onClick={() => void run(async () => {
+                      <div className="share-identity"><span className="share-kind" role="img" aria-label={s.content_kind === "text" ? t("Textblock") : s.content_kind === "inbox" ? t("Upload-Link") : s.content_kind === "file" ? t("Einzeldatei") : s.content_kind === "directory" ? t("Ordner") : t("Mehrere Elemente")} title={s.content_kind === "text" ? t("Textblock") : s.content_kind === "inbox" ? t("Upload-Link") : s.content_kind === "file" ? t("Einzeldatei") : s.content_kind === "directory" ? t("Ordner") : t("Mehrere Elemente")}>{s.content_kind === "text" ? <File size={16}/> : s.content_kind === "inbox" ? <Inbox size={16}/> : s.content_kind === "file" ? <File size={16}/> : s.content_kind === "directory" ? <Folder size={16}/> : <Files size={16}/>}</span><button type="button" className="share-slug" title={t("Link kopieren")} aria-label={t("Link /{0} kopieren", s.slug)} onClick={() => void run(async () => {
                         await navigator.clipboard.writeText(`${savedLinkOrigin}/${s.slug}`);
                         setNotice(t("Link kopiert."), `share:${s.id}`);
                       })}>/{s.slug}</button></div>
@@ -1034,7 +1047,7 @@ function App() {
                       {!s.active && <span className="share-expiry">{t("Deaktiviert")}</span>}
                       <StatisticsLink className="share-stat" slug={s.slug} icon={Eye} label={t("Aufrufe")}
                         count={analytics?.links.find(x => x.slug === s.slug && x.type === "view")?.count ?? 0} />
-                      {s.content_kind !== "inbox" && <StatisticsLink className="share-stat" slug={s.slug} icon={Download} label={t("Downloadstarts")}
+                      {s.content_kind !== "inbox" && s.content_kind !== "text" && <StatisticsLink className="share-stat" slug={s.slug} icon={Download} label={t("Downloadstarts")}
                         title={t("Downloadstarts einschließlich fortgesetzter Anfragen")}
                         count={analytics?.links.find(x => x.slug === s.slug && x.type === "download_start")?.count ?? 0} />}
                       {s.expires_at && <span className="share-expiry" title={t("Ablauf: {0}", formatTimestamp(s.expires_at, dateTimeSettings, navigator.language))}><ProtectionIcon kind="calendar"/>{Date.parse(s.expires_at) <= clockNow ? <CircleAlert size={15} aria-label={t("Abgelaufen")}/> : formatRemaining(s.expires_at, clockNow, dateLocale)}</span>}
@@ -1239,6 +1252,7 @@ function App() {
                       if(sharePassword && sharePassword.length < 12) throw new Error(t("Das Freigabepasswort muss mindestens 12 Zeichen haben."));
                       await post("/api/shares", {
                         description,
+                        textBlocks,
                         slug,
                         allowUpload: shareMode === "inbox" || allowUpload,
                         showUploads: (shareMode === "inbox" || allowUpload) && showUploads,
@@ -1250,6 +1264,7 @@ function App() {
                       });
                       if (shareMode !== "inbox") setSelected(current => current.filter(item => (item.sourceId === "sharelyze-uploads") !== (shareMode === "upload")));
                       setDescription("");
+                      setTextBlocks([]);
                       setAllowUpload(false);
                       setShowUploads(false);
                       setSlug(""); shareSlugEdited.current = false;
@@ -1261,6 +1276,7 @@ function App() {
                   }}
                 >
                   <label className="compact-field"><span>{t("Beschreibung (optional)")}</span><input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
+                  <ShareTextEditor blocks={textBlocks} onChange={setTextBlocks} />
                   <label className="compact-field">
                     <span>{t("Kurzname")}</span>
                     <input
@@ -1273,7 +1289,7 @@ function App() {
                   {(shareMode === "inbox" || allowUpload) && <label className="share-upload-option"><input type="checkbox" checked={showUploads} onChange={event => setShowUploads(event.target.checked)} /> Eingereichte Dateien anzeigen</label>}
                   <div className="link-create-actions share-create-actions">
                   <LinkOptions dateTimeSettings={dateTimeSettings} minPasswordLength={12} expiresAt={expires} password={sharePassword} onExpiry={setExpires} onPassword={setSharePassword}/>
-                  <button type="submit" disabled={(!activeSelected.length && !allowUpload && shareMode !== "inbox") || uploading}>Erstellen</button>
+                  <button type="submit" disabled={(!activeSelected.length && !textBlocks.length && !allowUpload && shareMode !== "inbox") || uploading}>Erstellen</button>
                   <button type="button" className="share-action share-create-cancel" aria-label="Freigabeerstellung abbrechen" title="Abbrechen" disabled={uploading} onClick={() => {if(shareCreateRef.current) {shareCreateRef.current.open = false; shareCreateRef.current.querySelector("summary")?.focus();}}}><X size={18} aria-hidden="true"/></button>
                   </div>
                 </form>}

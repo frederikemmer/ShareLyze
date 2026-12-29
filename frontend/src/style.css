@@ -2212,3 +2212,19 @@ label.share-upload-option {
     white-space: nowrap;
   }
 }
+
+.share-text-blocks { display: grid; gap: .75rem; min-width: 0; }
+.share-text-blocks > button { justify-self: start; }
+.share-text-editor, .share-text-block {
+  display: grid;
+  gap: .75rem;
+  padding: .75rem;
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--border, #8885);
+  border-radius: 8px;
+}
+.share-text-editor textarea { width: 100%; min-height: 5rem; resize: vertical; font: inherit; }
+.share-text-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.share-text-header h2 { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.share-text-block pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
