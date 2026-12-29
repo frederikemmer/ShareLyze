@@ -1,3 +1,4 @@
+import { parseDirectDownloadPaths } from "./direct-download-paths";
 import { GeoIpService } from "./geoip";
 import { configureSources } from "./sources";
 import { legacyShareMounts } from "./mount-sources";
@@ -11,6 +12,7 @@ import { createApp } from "./app";
 
 const publicOrigin = process.env.PUBLIC_ORIGIN;
 const setupToken = process.env.SETUP_TOKEN;
+const directDownloadPaths = parseDirectDownloadPaths(process.env.DIRECT_DOWNLOAD_PATHS);
 if (!publicOrigin || !setupToken)
   throw new Error("PUBLIC_ORIGIN and SETUP_TOKEN are required");
 const url = new URL(publicOrigin);
@@ -70,6 +72,7 @@ if (
 )
   throw new Error("Local development aliases require a loopback-only backend");
 const app = createApp({
+  directDownloadPaths,
   db,
   previewCache,
   geoIp,

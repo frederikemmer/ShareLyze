@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { hashPassword } from "../src/auth";
+import { parseDirectDownloadPaths } from "../src/direct-download-paths";
 import { describe, it, expect, vi } from "vitest";
 import {
   mkdtempSync,
@@ -39,6 +42,98 @@ vi.mock("../src/storage", () => ({
 }));
 
 describe("share HTTP flow", () => {
+  it("serves configured file aliases through the existing download checks", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sharelyze-aliases-"));
+    const db = openDatabase(":memory:");
+    try {
+      const windows = randomUUID();
+      const unix = randomUUID();
+      const folder = randomUUID();
+      const foreign = randomUUID();
+      writeFileSync(join(root, "setup.ps1"), "Write-Output 'hello'\n");
+      writeFileSync(join(root, "setup.sh"), "#!/bin/sh\necho hello\n");
+      mkdirSync(join(root, "folder"));
+      db.exec(`
+        INSERT INTO shares(id,title,created_at) VALUES ('scripts','Scripts','2026-01-01'),('other','Other','2026-01-01');
+        INSERT INTO links(id,slug,share_id,created_at) VALUES ('scripts-link','scripts','scripts','2026-01-01');
+      `);
+      db.prepare("INSERT INTO sources(id,name,root) VALUES ('files','Files',?)").run(root);
+      const addItem = db.prepare("INSERT INTO share_items(id,share_id,source_id,relative_path,kind) VALUES (?,?,'files',?,?)");
+      addItem.run(windows, "scripts", "setup.ps1", "file");
+      addItem.run(unix, "scripts", "setup.sh", "file");
+      addItem.run(folder, "scripts", "folder", "directory");
+      addItem.run(foreign, "other", "setup.sh", "file");
+
+      const origin = "http://localhost:5173";
+      const app = createApp({
+        db,
+        publicOrigin: origin,
+        setupToken: "0123456789abcdef0123456789abcdef",
+        secureCookies: false,
+        directDownloadPaths: parseDirectDownloadPaths(JSON.stringify({
+          "/scripts/windows": windows,
+          "/scripts/linux": unix,
+          "/scripts/macos": unix,
+          "/scripts/folder": folder,
+          "/scripts/foreign": foreign,
+        })),
+      });
+      const client = request(app);
+      for (const [platform, expected] of [
+        ["windows", "Write-Output 'hello'\n"],
+        ["linux", "#!/bin/sh\necho hello\n"],
+        ["macos", "#!/bin/sh\necho hello\n"],
+      ]) {
+        const response = await client.get(`/scripts/${platform}?path=ignored`)
+          .expect("Content-Type", "application/octet-stream")
+          .expect("Cache-Control", "no-store")
+          .expect(200);
+        expect(response.body).toEqual(Buffer.from(expected));
+      }
+      const range = await client.get("/scripts/linux").set("Range", "bytes=0-8")
+        .expect("Content-Range", "bytes 0-8/21").expect(206);
+      expect(range.body.toString()).toBe("#!/bin/sh");
+      await client.head("/scripts/linux").expect("Content-Length", "21").expect(200);
+      await client.get("/scripts").expect("Location", "/share/scripts").expect(302);
+      await client.get("/scripts/unknown").expect(404);
+      await client.get("/scripts/folder?path=setup.sh").expect(404);
+      await client.get("/scripts/foreign").expect(404);
+
+      const password = "password example long";
+      db.prepare("UPDATE shares SET password_hash=? WHERE id='scripts'").run(await hashPassword(password));
+      await client.get("/scripts/linux").expect(404);
+      const unlock = await client.post("/api/public/scripts/unlock")
+        .set("Origin", origin).send({ password }).expect(200);
+      const grant = unlock.headers["set-cookie"][0] as string;
+      await client.get("/scripts/linux").set("Cookie", grant).expect(200);
+      db.exec("UPDATE shares SET expires_at='2000-01-01' WHERE id='scripts'");
+      await client.get("/scripts/linux").set("Cookie", grant).expect(404);
+      db.exec("UPDATE shares SET expires_at=NULL, active=0 WHERE id='scripts'");
+      await client.get("/scripts/linux").set("Cookie", grant).expect(404);
+      db.exec("UPDATE shares SET active=1 WHERE id='scripts'; UPDATE links SET active=0 WHERE id='scripts-link'");
+      await client.get("/scripts/linux").set("Cookie", grant).expect(404);
+      db.exec("UPDATE links SET active=1 WHERE id='scripts-link'");
+      db.prepare("DELETE FROM share_items WHERE id=?").run(unix);
+      await client.get("/scripts/linux").set("Cookie", grant).expect(404);
+    } finally {
+      db.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects malformed configuration and reserved route prefixes", () => {
+    for (const value of [
+      "not JSON", "null", "[]",
+      JSON.stringify({ "/share/scripts": randomUUID() }),
+      JSON.stringify({ "/API/scripts": randomUUID() }),
+      JSON.stringify({ "/scripts/../windows": randomUUID() }),
+      JSON.stringify({ "/scripts/linux": "../download" }),
+    ]) {
+      expect(() => parseDirectDownloadPaths(value)).toThrow("DIRECT_DOWNLOAD_PATHS");
+    }
+    expect(parseDirectDownloadPaths(undefined).size).toBe(0);
+  });
+
   it("protects content, follows changing folder contents and serves byte ranges", async () => {
     const root = mkdtempSync(join(tmpdir(), "sharelyze-flow-"));
     const db = openDatabase(":memory:");

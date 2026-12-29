@@ -111,3 +111,23 @@ The browser skips matches before transfer and reports the skipped count. If the 
 ## Detailed visitor analytics and local GeoIP
 
 See [ANALYTICS.md](ANALYTICS.md) for fields, event semantics, filtering/export and local geolocation. Schema 14 adds snapshots while preserving history. Under Settings → Standort und Netzanbieter, install the local DB-IP City/ASN Lite databases once; they persist beneath /data/config/geoip and installed data is updated monthly. Visitor IPs are never sent to DB-IP. Correct TRUSTED_PROXIES is essential for meaningful IPs. Locations are approximate network locations, not a person's physical address. Browser/OS/model details depend on client-provided data. Retention applies to the complete event.
+
+## Direct download paths
+
+Set `DIRECT_DOWNLOAD_PATHS` in the Compose `.env` file to a JSON object mapping `/<share-slug>/<alias>` to the UUID of an individual published file item in that share. The item UUID is the segment after `/items/` in its normal download URL. Paths are matched exactly, and multiple paths can point to the same item. Use an image built from a revision that supports the setting. After changing the value, recreate the service with `docker compose up -d` using the Compose file for your deployment.
+
+For the existing TailRemote share on `s.fe-server.de`, use this deployment-specific value:
+
+```dotenv
+DIRECT_DOWNLOAD_PATHS='{"/tailremote/windows":"bcdee0d9-3179-461e-bed1-b4939ee8289c","/tailremote/linux":"f5a3eb64-9046-4db1-9908-46332b760ad5","/tailremote/macos":"f5a3eb64-9046-4db1-9908-46332b760ad5"}'
+```
+
+```sh
+curl -fL https://s.fe-server.de/tailremote/linux -o tailremote.sh
+```
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -Uri 'https://s.fe-server.de/tailremote/windows' -OutFile 'tailremote.ps1'
+```
+
+The paths return the file directly and support HEAD and byte ranges. Existing availability and password checks apply. Password-protected shares require a valid grant cookie from the usual unlock flow. If you rename the share or replace the published item with a new item ID, update the mapping.

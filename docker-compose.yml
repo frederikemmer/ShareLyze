@@ -10,6 +10,7 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the HTTPS public origin}
       SETUP_TOKEN: ${SETUP_TOKEN:?Set a random setup token of at least 32 characters}
       ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-}
+      DIRECT_DOWNLOAD_PATHS: ${DIRECT_DOWNLOAD_PATHS:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     volumes:
       - ${DATA_HOST_DIR:-./data}:/data

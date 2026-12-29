@@ -1,3 +1,4 @@
+import type { DirectDownloadTarget } from "./direct-download-paths";
 import { encryptLinkPassword, decryptLinkPassword } from "./password-vault";
 import { getDateTimeSettings } from "./date-time-settings";
 import { verifiedTail } from "./verified-stream";
@@ -105,6 +106,7 @@ export function sharesRouter(
   copyLimit: RequestHandler = (_req, _res, next) => next(),
   uploadRoot?: string,
   uploadLimit: RequestHandler = (_req, _res, next) => next(),
+  directDownloadPaths?: ReadonlyMap<string, DirectDownloadTarget>,
 ) {
   const router = Router();
   const uploadsAvailable = !!uploadRoot && process.platform === "linux";
@@ -825,8 +827,8 @@ export function sharesRouter(
     res.on("close", () => { activeDownloads--; stream.destroy(); });
     stream.pipe(transfer.meter).pipe(res);
   });
-  router.get("/api/public/:slug/items/:itemId/download", (req, res) => {
-    const share = find(String(req.params.slug));
+  function sendDownload(req: Request, res: Response, slug: string, itemId: string, sub: string, fileOnly = false) {
+    const share = find(slug);
     if (!share || !granted(share, req.headers.cookie)) {
       res.status(404).json({ error: "Not found" });
       return;
@@ -834,10 +836,9 @@ export function sharesRouter(
     let resourceType="unknown";
     let resourceItemId:string|undefined,resourcePath:string|undefined;
     const transfer=observeTransfer(req,res,"download",resourceType,(type,metrics,diagnostic) => event(req,share,type,resourceItemId,resourcePath,{transfer:{...metrics,fileType:resourceType},...(diagnostic ? {diagnostic} : {}),fileType:resourceType,resource:metrics.kind,...(metrics.outcome!=="started" ? {quality:{origin:"server",resource:metrics.kind,durationMs:metrics.durationMs,status:metrics.status,fileType:resourceType}} : {})}));
-    const sub = typeof req.query.path === "string" ? req.query.path : "";
-    const target = resolveItem(share, req.params.itemId, sub);
+    const target = resolveItem(share, itemId, sub);
     if(target) {resourceType=fileType(target.path);resourceItemId=target.item.id;resourcePath=sub;}
-    if (!target) {
+    if (!target || (fileOnly && target.item.kind !== "file")) {
       res.status(404).json({ error: "Not found" });
       return;
     }
@@ -929,7 +930,19 @@ export function sharesRouter(
       verified.destroy();
     });
     stream.pipe(verified).pipe(transfer.meter).pipe(res);
+  }
+
+  router.get("/api/public/:slug/items/:itemId/download", (req, res) => {
+    const sub = typeof req.query.path === "string" ? req.query.path : "";
+    sendDownload(req, res, req.params.slug, req.params.itemId, sub);
   });
+  if (directDownloadPaths?.size) {
+    router.get([...directDownloadPaths.keys()], (req, res, next) => {
+      const target = directDownloadPaths.get(req.path);
+      if (!target) { next(); return; }
+      sendDownload(req, res, target.slug, target.itemId, "", true);
+    });
+  }
   const sendZip: RequestHandler = (req, res) => {
     const inboxId = req.params.id;
     const inbox = inboxId ? db.prepare(`SELECT s.*, l.id AS link_id FROM shares s JOIN links l ON l.share_id=s.id

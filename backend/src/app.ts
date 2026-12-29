@@ -1,3 +1,4 @@
+import type { DirectDownloadTarget } from "./direct-download-paths";
 import { trashRouter } from "./trash-routes";
 import { campaignQuery } from "../../shared/telemetry";
 import { defaultLanguage, savedLanguage, supportedLanguage } from "../../shared/i18n";
@@ -44,6 +45,7 @@ interface AppOptions {
   trustedProxies?: string[];
   allowLoopbackAliases?: boolean;
   developmentOrigins?: string[];
+  directDownloadPaths?: ReadonlyMap<string, DirectDownloadTarget>;
 }
 
 /** This API is still under development and must not be exposed publicly. */
@@ -60,6 +62,7 @@ export function createApp({
   trustedProxies = [],
   allowLoopbackAliases = false,
   developmentOrigins = [],
+  directDownloadPaths,
 }: AppOptions) {
   const publicUrl = new URL(publicOrigin);
   const origin = publicUrl.origin;
@@ -518,6 +521,7 @@ export function createApp({
       rateLimit("copy-password", 60, 60_000),
       uploadRoot,
       rateLimit("guest-upload", 600, 60_000),
+      directDownloadPaths,
     ),
   );
   if (frontendDir) {
